@@ -15,10 +15,16 @@ QUEUE.mkdir(parents=True, exist_ok=True)
 TOKEN = os.environ.get("AGENTLINE_TOKEN", "")
 TIMEOUT = int(os.environ.get("AGENTLINE_TIMEOUT", "600"))
 
+def _est(text):
+    # 粗估: CJK约1token/字, 其余约4字符/token
+    t=str(text); cjk=sum(1 for ch in t if '\u4e00'<=ch<='\u9fff')
+    return cjk + (len(t)-cjk)//4 + 1
 def _usage(req, content):
-    pt = sum(len(str(m.get("content", ""))) for m in req.get("messages", [])) // 2
-    ct = len(content) // 2
-    return {"prompt_tokens": pt, "completion_tokens": ct, "total_tokens": pt + ct}
+    pt = sum(_est(m.get("content","")) for m in req.get("messages", []))
+    pt += _est(json.dumps(req.get("tools",[]),ensure_ascii=False))
+    ct = _est(content)
+    return {"prompt_tokens": pt, "completion_tokens": ct, "total_tokens": pt + ct,
+            "prompt_tokens_details": {"cached_tokens": 0}}
 
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
@@ -94,7 +100,14 @@ class H(BaseHTTPRequestHandler):
                 content = resp.get("content", "")
                 if len(content) > sent: chunk({"content": content[sent:]})
                 log("resp", id=rid, wait_s=round(time.time() - (deadline - TIMEOUT), 3), chars=len(content), stream=True)
+                if resp.get("tool_calls"):
+                    chunk({"tool_calls": [{"index": i, **tc} for i, tc in enumerate(resp["tool_calls"])]})
                 chunk({}, "tool_calls" if resp.get("tool_calls") else "stop")
+                if (req.get("stream_options") or {}).get("include_usage", True):
+                    u = {"id": f"chatcmpl-{rid}", "object": "chat.completion.chunk",
+                         "created": int(time.time()), "model": req.get("model", "muse-spark-1.3"),
+                         "choices": [], "usage": resp.get("usage") or _usage(req, content)}
+                    self.wfile.write(f"data: {json.dumps(u, ensure_ascii=False)}\n\n".encode()); self.wfile.flush()
                 self.wfile.write(b"data: [DONE]\n\n"); self.wfile.flush(); return
             time.sleep(0.05)
         chunk({}, "stop"); self.wfile.write(b"data: [DONE]\n\n"); self.wfile.flush()
