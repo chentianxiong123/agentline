@@ -13,6 +13,13 @@ while time.time()<deadline:
         except FileExistsError: continue
         print("ID",rid)
         tools=d["request"].get("tools",[])
+        th=hashlib.md5(json.dumps(tools,sort_keys=True).encode()).hexdigest()
+        tf=os.path.expanduser("~/workspace/agentline/tools.hash")
+        if tools and os.path.exists(tf) and open(tf).read()==th:
+            print("TOOLS(未变化,同上轮,回调方式不变)")
+            tools=[]
+        elif tools:
+            open(tf,"w").write(th)
         if tools:
             print("TOOLS(客户端工具,需要时用 agent_answer.py toolcall <id> <name> <json参数> 回调,不要用自己的工具代替):")
             for t in tools:
