@@ -16,6 +16,11 @@ if cmd == "list":
             print(rid, r.get("model"), str(last.get("content"))[:80])
 elif cmd == "show":
     print((QUEUE / f"{sys.argv[2]}.req.json").read_text())
+elif cmd == "partial":
+    rid = sys.argv[2]
+    text = " ".join(sys.argv[3:]) or sys.stdin.read()
+    (QUEUE / f"{rid}.partial.txt").write_text(text)
+    print("partial", rid)
 elif cmd == "answer":
     rid = sys.argv[2]
     text = " ".join(sys.argv[3:]) or sys.stdin.read()

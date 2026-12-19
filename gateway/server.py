@@ -36,10 +36,16 @@ class H(BaseHTTPRequestHandler):
             return self._json(404, {"error": {"message": "not found"}})
         if not self._auth(): return self._json(401, {"error": {"message": "unauthorized"}})
         req = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
+        for old in QUEUE.glob("*.req.json"):
+            if time.time() - old.stat().st_mtime > 3600:
+                for suf in (".req.json", ".resp.json", ".partial.txt"):
+                    (QUEUE / (old.name.split(".")[0] + suf)).unlink(missing_ok=True)
         rid = uuid.uuid4().hex[:16]
         (QUEUE / f"{rid}.req.json").write_text(json.dumps(
             {"id": rid, "ts": time.time(), "request": req}, ensure_ascii=False))
         resp_file = QUEUE / f"{rid}.resp.json"
+        if req.get("stream"):
+            return self._stream_live(rid, req, resp_file)
         deadline = time.time() + TIMEOUT
         while time.time() < deadline:
             if resp_file.exists():
@@ -59,6 +65,31 @@ class H(BaseHTTPRequestHandler):
                     "usage": resp.get("usage") or _usage(req, content)})
             time.sleep(0.05)
         self._json(504, {"error": {"message": "agent timeout: request queued, agent not awake"}})
+    def _stream_live(self, rid, req, resp_file):
+        self.send_response(200); self.send_header("Content-Type", "text/event-stream")
+        self.send_header("Cache-Control", "no-cache"); self.end_headers()
+        def chunk(delta, fin=None):
+            c = {"id": f"chatcmpl-{rid}", "object": "chat.completion.chunk",
+                 "created": int(time.time()), "model": req.get("model", "muse-spark-1.3"),
+                 "choices": [{"index": 0, "delta": delta, "finish_reason": fin}]}
+            self.wfile.write(f"data: {json.dumps(c, ensure_ascii=False)}\n\n".encode()); self.wfile.flush()
+        chunk({"role": "assistant", "content": ""})
+        sent = 0; deadline = time.time() + TIMEOUT
+        partial = QUEUE / f"{rid}.partial.txt"
+        while time.time() < deadline:
+            if partial.exists():
+                txt = partial.read_text()
+                if len(txt) > sent:
+                    chunk({"content": txt[sent:]}); sent = len(txt)
+            if resp_file.exists():
+                try: resp = json.loads(resp_file.read_text())
+                except Exception: time.sleep(0.05); continue
+                content = resp.get("content", "")
+                if len(content) > sent: chunk({"content": content[sent:]})
+                chunk({}, "tool_calls" if resp.get("tool_calls") else "stop")
+                self.wfile.write(b"data: [DONE]\n\n"); self.wfile.flush(); return
+            time.sleep(0.05)
+        chunk({}, "stop"); self.wfile.write(b"data: [DONE]\n\n"); self.wfile.flush()
     def _stream(self, rid, req, content, finish):
         self.send_response(200); self.send_header("Content-Type", "text/event-stream")
         self.send_header("Cache-Control", "no-cache"); self.end_headers()
