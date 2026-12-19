@@ -30,10 +30,10 @@ def _usage(req, content, rounds=2):
     except Exception: growth = 0
     overhead = base + growth
     state.write_text(json.dumps({"tokens": growth + ct + 200}))
-    prompt = (pt + overhead) * rounds
+    prompt = pt + overhead + max(0, rounds - 2) * 2000
     return {"prompt_tokens": prompt, "completion_tokens": ct,
             "total_tokens": prompt + ct,
-            "prompt_tokens_details": {"cached_tokens": overhead * rounds}}
+            "prompt_tokens_details": {"cached_tokens": overhead}}
 
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
