@@ -1,5 +1,65 @@
-# admin-web
+# AgentLine
 
-私人项目，施工中。
+私人项目，不分发。让 agent 经标准 OpenAI chat 协议“接电话”：客户端发
+`POST /v1/chat/completions`，常驻接线员 agent 处理后按 OpenAI 协议回复。
+agent 用自己的正常通道工作，不碰任何上游凭证，区别于 CPA/CLIProxyAPI
+式凭证代理。
 
-原 MyBilibili 管理后台（2026-03 建库）已封存至 `legacy/mybilibili-admin-web` 分支，本仓库自 2026-12 起改造为新项目。
+原 MyBilibili 管理后台（2026-03 建库）已封存至 `legacy/mybilibili-admin-web`
+分支，本仓库自 2026-12 起改造为 AgentLine。
+
+## 架构
+
+```
+pi 客户端 ──OpenAI 协议──▶ new-api ──▶ 网关 gateway/server.py (VM:8317)
+                                          │ 写 queue/<id>.req.json，HTTP 挂起
+常驻接线员 wait_req.py 死循环守队列 ◀────┘ 只递新增消息（哈希去重）
+接线员作答 / 回调客户端工具 ──agent_answer.py 写 resp──▶ 网关 SSE/JSON 返回
+```
+
+- 网关：纯标准库 Python，`/v1/models`、`/v1/chat/completions`、`/healthz`，
+  支持 SSE 流式、tool_calls、partial 增量回复，可选 Bearer token。
+- 队列：文件队列，请求/回复各一个 JSON，天然持久、好调试。
+- 接线员：单个常驻 agent 会话串行作答；动客户端机器时回调 pi 的
+  read/bash/edit/write/codemode 工具，独立调用可并行（toolcalls）。
+- 保活：网关进 supervisor 巡检，文件全在持久 home，VM 更换后恢复。
+
+## 关键机制
+
+- **增量递交**：wait_req 按消息内容哈希去重，每轮只递新增消息；
+  TOOLS 清单哈希缓存，未变化只报一行。
+- **识图**：网关把 data: 图片解码落盘 `~/workspace/agentline/images/`
+  （内容 md5 命名去重），消息里换成路径标记，接线员 read 文件看图。
+  注意 pi 压缩后 image_url 部件无 type 字段，提取只认 data:image 前缀。
+- **防串话守卫**：历史消息命中率低于 50% 判陌生会话 409 拒绝；
+  识别 pi 压缩摘要标记（The conversation history before this point
+  was compacted…）则放行。压缩摘要请求本身 msgs=2、tools 清空。
+- **用量估算**：usage 为估算非精确对账。prompt = 历史估算 + 平台基线
+  + 接线员增长累计 + 工具轮次加成；completion 含 tool_calls 参数文本
+  （否则工具轮记 1 token）。接线员每条 answer 自报 AGENTLINE_ROUNDS
+  （纯聊天 2，每多一次工具 +1）。
+- **包体积敏感**：pi 每轮全量重发历史，历史图片 base64 是头号税
+  （实测 7 图 628KB）；压缩只摘要旧文本、保留近期图片。保持图片
+  能力关闭或新开会话可显著降首字延迟。
+
+## 运行
+
+```bash
+python3 gateway/server.py          # 监听 0.0.0.0:8317
+python3 gateway/wait_req.py        # 接线员侧守队列
+python3 gateway/agent_answer.py answer <id> <回复>
+python3 gateway/agent_answer.py toolcall <id> <工具名> '<json参数>'
+echo '[{...},{...}]' | python3 gateway/agent_answer.py toolcalls <id>
+```
+
+环境变量：`AGENTLINE_TOKEN`、`AGENTLINE_PORT`、`AGENTLINE_QUEUE`、
+`AGENTLINE_TIMEOUT`、`AGENTLINE_PLATFORM_TOKENS`。
+
+## 已知限制
+
+- 单接线员无兜底，挂了需主 agent 重新派；上下文随会话增长，
+  适时换新接线员或客户端压缩。
+- 延迟 = 传输 + 推理 + 工具轮次，秒级起步，非实时模型。
+- usage 只能估算，平台不暴露精确单轮 token。
+
+设计细节见 DESIGN.md，探索记录见 EXPLORATION.md，接线员守则见 SKILL.md。

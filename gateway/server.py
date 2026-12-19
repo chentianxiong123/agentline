@@ -2,7 +2,7 @@
 """AgentLine gateway: OpenAI-compatible endpoint, agent answers via file queue.
 Client -> POST /v1/chat/completions -> queue/<id>.req.json -> agent writes <id>.resp.json -> reply.
 Pure stdlib. Bind 0.0.0.0:8317 (reach via EasyTier). Bearer token from env AGENTLINE_TOKEN."""
-import json, os, time, uuid, logging, hashlib
+import json, os, time, uuid, logging, hashlib, base64, re
 import pathlib; LOGF = pathlib.Path.home() / "workspace/agentline/agentline.jsonl"
 def log(event, **kw):
     kw.update(event=event, ts=round(time.time(), 3))
@@ -19,10 +19,10 @@ def _est(text):
     # 粗估: CJK约1token/字, 其余约4字符/token
     t=str(text); cjk=sum(1 for ch in t if '\u4e00'<=ch<='\u9fff')
     return cjk + (len(t)-cjk)//4 + 1
-def _usage(req, content, rounds=2):
+def _usage(req, content, rounds=2, extra=""):
     pt = sum(_est(m.get("content","")) for m in req.get("messages", []))
     pt += _est(json.dumps(req.get("tools",[]),ensure_ascii=False))
-    ct = _est(content)
+    ct = _est(content) + (_est(extra) if extra else 0)  # tool_calls轮content为空,输出在参数里
     base = int(os.environ.get("AGENTLINE_PLATFORM_TOKENS", "90000"))
     # 接线员上下文随轮次增长: 每轮新增内容累积进其会话
     state = pathlib.Path.home() / "workspace/agentline/operator_growth.json"
@@ -34,6 +34,27 @@ def _usage(req, content, rounds=2):
     return {"prompt_tokens": prompt, "completion_tokens": ct,
             "total_tokens": prompt + ct,
             "prompt_tokens_details": {"cached_tokens": overhead}}
+
+def _extract_images(req):
+    """data: 图片落盘成文件,消息里换成路径标记,接线员用 read 工具看图。pi压缩后image_url part无type,不能靠type判断。"""
+    imgdir = pathlib.Path.home() / "workspace/agentline/images"
+    for m in req.get("messages", []):
+        c = m.get("content")
+        if not isinstance(c, list): continue
+        for part in c:
+            if not isinstance(part, dict): continue
+            url = str((part.get("image_url") or {}).get("url", "") or part.get("url", ""))
+            if not url.startswith("data:image/"): continue
+            mm = re.match(r"data:image/(\w+);base64,(.*)", url, re.S)
+            if not mm: continue
+            try: data = base64.b64decode(mm.group(2))
+            except Exception: continue
+            imgdir.mkdir(parents=True, exist_ok=True)
+            ext = "jpg" if mm.group(1) in ("jpeg", "jpg") else mm.group(1)
+            f = imgdir / (hashlib.md5(data).hexdigest()[:16] + "." + ext)
+            if not f.exists():
+                f.write_bytes(data); log("image", file=str(f), bytes=len(data))
+            part.clear(); part.update(type="text", text=f"[图片文件:{f} 用read工具看这张图]")
 
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
@@ -55,6 +76,7 @@ class H(BaseHTTPRequestHandler):
             return self._json(404, {"error": {"message": "not found"}})
         if not self._auth(): return self._json(401, {"error": {"message": "unauthorized"}})
         req = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
+        _extract_images(req)
         for old in QUEUE.glob("*.req.json"):
             if time.time() - old.stat().st_mtime > 3600:
                 for suf in (".req.json", ".resp.json", ".partial.txt"):
@@ -71,7 +93,11 @@ class H(BaseHTTPRequestHandler):
                     c = " ".join(p.get("text", "") or ("[图片:" + str(p.get("image_url", {}).get("url", ""))[:80] + "]" if p.get("type") == "image_url" else "") for p in c if isinstance(p, dict))
                 if hashlib.md5((str(m.get("role")) + str(c)).encode()).hexdigest() in seen:
                     hits += 1
-            if hits / len(msgs) < 0.5:
+            # pi 压缩特征(2026-12-19 实测):摘要以固定英文句+<summary>作为 user 消息注入,近期消息保留原文
+            compacted = any(str(m.get("content", "")).startswith(
+                "The conversation history before this point was compacted") for m in msgs)
+            log("cacheguard", msgs=len(msgs), hits=hits, ratio=round(hits / len(msgs), 3), compacted=compacted)
+            if hits / len(msgs) < 0.5 and not compacted:
                 log("reject", msgs=len(msgs), hits=hits)
                 return self._json(409, {"error": {"message": "cache miss: unknown session rejected", "type": "cache_miss", "code": "session_not_cached"}})
         rid = uuid.uuid4().hex[:16]
@@ -98,7 +124,7 @@ class H(BaseHTTPRequestHandler):
                     "id": f"chatcmpl-{rid}", "object": "chat.completion",
                     "created": int(time.time()), "model": req.get("model", "muse-spark-1.3"),
                     "choices": [{"index": 0, "message": msg, "finish_reason": finish}],
-                    "usage": resp.get("usage") or _usage(req, content, resp.get("rounds",2))})
+                    "usage": resp.get("usage") or _usage(req, content, resp.get("rounds",2), json.dumps(resp.get("tool_calls") or "",ensure_ascii=False)+str(resp.get("reasoning_content") or ""))})
             time.sleep(0.05)
         log("timeout", id=rid)
         self._json(504, {"error": {"message": "agent timeout: request queued, agent not awake"}})
@@ -130,7 +156,7 @@ class H(BaseHTTPRequestHandler):
                 if (req.get("stream_options") or {}).get("include_usage", True):
                     u = {"id": f"chatcmpl-{rid}", "object": "chat.completion.chunk",
                          "created": int(time.time()), "model": req.get("model", "muse-spark-1.3"),
-                         "choices": [], "usage": resp.get("usage") or _usage(req, content, resp.get("rounds",2))}
+                         "choices": [], "usage": resp.get("usage") or _usage(req, content, resp.get("rounds",2), json.dumps(resp.get("tool_calls") or "",ensure_ascii=False)+str(resp.get("reasoning_content") or ""))}
                     self.wfile.write(f"data: {json.dumps(u, ensure_ascii=False)}\n\n".encode()); self.wfile.flush()
                 self.wfile.write(b"data: [DONE]\n\n"); self.wfile.flush(); return
             time.sleep(0.05)
