@@ -23,14 +23,14 @@ def _usage(req, content, rounds=2):
     pt = sum(_est(m.get("content","")) for m in req.get("messages", []))
     pt += _est(json.dumps(req.get("tools",[]),ensure_ascii=False))
     ct = _est(content)
-    base = int(os.environ.get("AGENTLINE_PLATFORM_TOKENS", "70000"))
+    base = int(os.environ.get("AGENTLINE_PLATFORM_TOKENS", "90000"))
     # 接线员上下文随轮次增长: 每轮新增内容累积进其会话
     state = pathlib.Path.home() / "workspace/agentline/operator_growth.json"
     try: growth = json.loads(state.read_text()).get("tokens", 0)
     except Exception: growth = 0
     overhead = base + growth
-    state.write_text(json.dumps({"tokens": growth + ct + 200}))
-    prompt = pt + overhead + max(0, rounds - 2) * 2000
+    state.write_text(json.dumps({"tokens": growth + ct + 500}))
+    prompt = pt + overhead + max(0, rounds - 2) * 5000
     return {"prompt_tokens": prompt, "completion_tokens": ct,
             "total_tokens": prompt + ct,
             "prompt_tokens_details": {"cached_tokens": overhead}}
