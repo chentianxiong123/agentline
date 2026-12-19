@@ -8,7 +8,15 @@ while time.time()<deadline:
         rid=os.path.basename(f)[:-9]
         if os.path.exists(f"{Q}/{rid}.resp.json"): continue
         d=json.load(open(f));msgs=d["request"].get("messages",[])
+        claim=f"{Q}/{rid}.claim"
+        try: os.open(claim,os.O_CREAT|os.O_EXCL|os.O_WRONLY)
+        except FileExistsError: continue
         print("ID",rid)
+        tools=d["request"].get("tools",[])
+        if tools:
+            print("TOOLS(客户端工具,需要时用 agent_answer.py toolcall <id> <name> <json参数> 回调,不要用自己的工具代替):")
+            for t in tools:
+                fn=t.get("function",t);print("-",fn.get("name"),str(fn.get("description",""))[:120],"params:",json.dumps(fn.get("parameters",{}).get("properties",{}),ensure_ascii=False)[:300])
         pass
         new=0
         for m in msgs:

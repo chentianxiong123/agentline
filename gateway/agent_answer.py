@@ -21,6 +21,12 @@ elif cmd == "partial":
     text = " ".join(sys.argv[3:]) or sys.stdin.read()
     (QUEUE / f"{rid}.partial.txt").write_text(text)
     print("partial", rid)
+elif cmd == "toolcall":
+    rid,name=sys.argv[2],sys.argv[3]
+    args=" ".join(sys.argv[4:]) or "{}"
+    tc=[{"id":"call_"+rid[:8],"type":"function","function":{"name":name,"arguments":args}}]
+    (QUEUE / f"{rid}.resp.json").write_text(json.dumps({"content":"","tool_calls":tc},ensure_ascii=False))
+    print("toolcall",rid,name)
 elif cmd == "answer":
     rid = sys.argv[2]
     text = " ".join(sys.argv[3:]) or sys.stdin.read()
