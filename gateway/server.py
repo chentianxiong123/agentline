@@ -1,0 +1,71 @@
+#!/usr/bin/env python3
+"""AgentLine gateway: OpenAI-compatible endpoint, agent answers via file queue.
+Client -> POST /v1/chat/completions -> queue/<id>.req.json -> agent writes <id>.resp.json -> reply.
+Pure stdlib. Bind 0.0.0.0:8317 (reach via EasyTier). Bearer token from env AGENTLINE_TOKEN."""
+import json, os, time, uuid
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+QUEUE = Path(os.environ.get("AGENTLINE_QUEUE", Path.home() / "workspace/agentline/queue"))
+QUEUE.mkdir(parents=True, exist_ok=True)
+TOKEN = os.environ.get("AGENTLINE_TOKEN", "")
+TIMEOUT = int(os.environ.get("AGENTLINE_TIMEOUT", "600"))
+
+class H(BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def _json(self, code, obj):
+        b = json.dumps(obj, ensure_ascii=False).encode()
+        self.send_response(code); self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
+    def _auth(self):
+        return not TOKEN or self.headers.get("Authorization", "") == f"Bearer {TOKEN}"
+    def do_GET(self):
+        if self.path.rstrip("/") in ("/v1/models", "/models"):
+            if not self._auth(): return self._json(401, {"error": {"message": "unauthorized"}})
+            return self._json(200, {"object": "list", "data": [
+                {"id": "muse-agent", "object": "model", "owned_by": "agentline"}]})
+        if self.path == "/healthz": return self._json(200, {"ok": True})
+        self._json(404, {"error": {"message": "not found"}})
+    def do_POST(self):
+        if self.path.rstrip("/") not in ("/v1/chat/completions", "/chat/completions"):
+            return self._json(404, {"error": {"message": "not found"}})
+        if not self._auth(): return self._json(401, {"error": {"message": "unauthorized"}})
+        req = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
+        rid = uuid.uuid4().hex[:16]
+        (QUEUE / f"{rid}.req.json").write_text(json.dumps(
+            {"id": rid, "ts": time.time(), "request": req}, ensure_ascii=False))
+        resp_file = QUEUE / f"{rid}.resp.json"
+        deadline = time.time() + TIMEOUT
+        while time.time() < deadline:
+            if resp_file.exists():
+                try: resp = json.loads(resp_file.read_text())
+                except Exception: time.sleep(0.2); continue
+                content = resp.get("content", "")
+                msg = {"role": "assistant", "content": content}
+                if resp.get("tool_calls"): msg["tool_calls"] = resp["tool_calls"]
+                finish = "tool_calls" if resp.get("tool_calls") else "stop"
+                if req.get("stream"):
+                    return self._stream(rid, req, content, finish)
+                return self._json(200, {
+                    "id": f"chatcmpl-{rid}", "object": "chat.completion",
+                    "created": int(time.time()), "model": req.get("model", "muse-agent"),
+                    "choices": [{"index": 0, "message": msg, "finish_reason": finish}],
+                    "usage": resp.get("usage", {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0})})
+            time.sleep(0.5)
+        self._json(504, {"error": {"message": "agent timeout: request queued, agent not awake"}})
+    def _stream(self, rid, req, content, finish):
+        self.send_response(200); self.send_header("Content-Type", "text/event-stream")
+        self.send_header("Cache-Control", "no-cache"); self.end_headers()
+        def chunk(delta, fin=None):
+            c = {"id": f"chatcmpl-{rid}", "object": "chat.completion.chunk",
+                 "created": int(time.time()), "model": req.get("model", "muse-agent"),
+                 "choices": [{"index": 0, "delta": delta, "finish_reason": fin}]}
+            self.wfile.write(f"data: {json.dumps(c, ensure_ascii=False)}\n\n".encode()); self.wfile.flush()
+        chunk({"role": "assistant", "content": ""})
+        for i in range(0, len(content), 16): chunk({"content": content[i:i+16]})
+        chunk({}, finish); self.wfile.write(b"data: [DONE]\n\n"); self.wfile.flush()
+
+if __name__ == "__main__":
+    port = int(os.environ.get("AGENTLINE_PORT", "8317"))
+    print(f"agentline gateway on 0.0.0.0:{port}, queue={QUEUE}", flush=True)
+    ThreadingHTTPServer(("0.0.0.0", port), H).serve_forever()
