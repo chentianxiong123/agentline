@@ -13,13 +13,19 @@ while time.time()<deadline:
         except FileExistsError: continue
         print("ID",rid)
         tools=d["request"].get("tools",[])
-        th=hashlib.md5(json.dumps(tools,sort_keys=True).encode()).hexdigest()
-        tf=os.path.expanduser("~/workspace/agentline/tools.hash")
-        if tools and os.path.exists(tf) and open(tf).read()==th:
+        tf=os.path.expanduser("~/workspace/agentline/tools.seen.json")
+        seen_t=json.load(open(tf)) if os.path.exists(tf) else {}
+        cur={}
+        for t in tools:
+            fn=t.get("function",t);cur[fn.get("name")]=hashlib.md5(json.dumps(t,sort_keys=True).encode()).hexdigest()
+        diff=[t for t in tools if seen_t.get(t.get("function",t).get("name"))!=cur[t.get("function",t).get("name")]]
+        removed=[n for n in seen_t if n not in cur]
+        if tools and not diff and not removed:
             print("TOOLS(未变化,同上轮,回调方式不变)")
-            tools=[]
-        elif tools:
-            open(tf,"w").write(th)
+        elif seen_t and (diff or removed):
+            print(f"TOOLS差异: 新增/变更{[t.get('function',t).get('name') for t in diff]} 移除{removed}")
+        json.dump(cur,open(tf,"w"))
+        tools=diff
         if tools:
             print("TOOLS(客户端工具,需要时用 agent_answer.py toolcall <id> <name> <json参数> 回调,不要用自己的工具代替):")
             for t in tools:
