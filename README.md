@@ -1,8 +1,5 @@
-# mybilibili-legacy
-  
----
+# admin-web
 
-> ⚠️ **DEPRECATED - 已废弃**  
-> 这是 mybilibili 项目的**历史遗留仓库**，仅保留 git commit 历史记录。  
-> 代码已合并到主仓库 [mybilibili/old/](https://github.com/chentianxiong123/mybilibili/tree/old) 目录。  
-> 新功能开发请在主仓库进行。
+私人项目，施工中。
+
+原 MyBilibili 管理后台（2026-03 建库）已封存至 `legacy/mybilibili-admin-web` 分支，本仓库自 2026-12 起改造为新项目。
