@@ -52,3 +52,24 @@
 - 接线员存活/VM更换后重派未验证；无裸模型入口（都带记忆/系统提示）
 - 单接线员串行；带宽实测 ~230KB/s（EasyTier单连接），与延迟无关
 - 网关默认无 token，仅限私有网络暴露
+
+## 2026-12-19 下午增补（实测后）
+
+- 客户端工具回调: toolcall 单个 / toolcalls 并行多个(stdin JSON数组), 流式 delta 带 tool_calls
+- 缓存三件套: seen.json 消息哈希前缀缓存(命中95%+), tools.seen.json 逐工具差异增量,
+  operator_growth.json 上下文增长账; 均在 ~/workspace/agentline/ 持久化(home)
+- 缓存守卫: msgs>4 且命中率<50% 返回 409 session_not_cached 拒接陌生会话防串话;
+  压缩(compaction)特征=条数骤降+尾部命中, 放行逻辑待加(抓特征中)
+- usage 估算(虚账,平台无per-request账单): prompt=基线90000+增长+客户端文本+max(0,轮次-2)*5000,
+  cached_tokens=基线+增长; 接线员 AGENTLINE_ROUNDS 自报轮次, 网关增量计入不翻倍
+- 真实推理量≈基线×轮次(18~45万/条), 平台KV缓存使真扣额度远小于此(一下午0%)
+- 记忆交错是单接线员架构天花板: 多会话需隔离(一会话一接线员+亲和路由), 程序不能自动扩容
+- 接线员提示词见 OPERATOR_PROMPT.md; VM工具token估算表同文件
+
+## 推广方法
+
+1. 目标用户: 有 Muse 账号+私有组网(EasyTier/Tailscale)的个人开发者
+2. 交付物: 本仓库 gateway/ 三件套 + OPERATOR_PROMPT.md + 本文档
+3. 上手路径: 起网关→建fresh旁聊发提示词→客户端base_url指向网关→new-api加渠道
+4. 卖点: 不用梯子(EasyTier内网)、agent能力(工具回调)、真模型名、缓存防串话
+5. 边界声明: 私人单会话、usage为估算、记忆交错、接线员需手动轮换/重派
