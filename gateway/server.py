@@ -10,7 +10,7 @@ from config import QUEUE, TOKEN, MODEL, TIMEOUT, PORT
 from log import log
 from media import extract_images
 from guard import check as guard_check
-import transport, protocol
+import transport, protocol, operators
 
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
@@ -36,13 +36,13 @@ class H(BaseHTTPRequestHandler):
         transport.cleanup_old()
         if not guard_check(req.get("messages", [])):
             return self._json(409, {"error": {"message": "cache miss: unknown session rejected", "type": "cache_miss", "code": "session_not_cached"}})
-        rid = transport.submit(req)
+        op = operators.route(req.get("model")); rid = op.submit(req)
         log("req", id=rid, model=req.get("model"), msgs=len(req.get("messages", [])),
             stream=bool(req.get("stream")), bytes=len(json.dumps(req)))
-        if req.get("stream"): return self._stream_live(rid, req)
+        if req.get("stream"): return self._stream_live(rid, req, op)
         deadline = time.time() + TIMEOUT
         while time.time() < deadline:
-            resp = self._read_resp(rid)
+            resp = op.poll(rid)
             if resp is not None:
                 log("resp", id=rid, wait_s=round(time.time() - (deadline - TIMEOUT), 3), chars=len(resp.get("content", "")))
                 return self._json(200, protocol.completion(rid, req, resp))
@@ -54,20 +54,19 @@ class H(BaseHTTPRequestHandler):
         if not f.exists(): return None
         try: return json.loads(f.read_text())
         except Exception: return None
-    def _stream_live(self, rid, req):
+    def _stream_live(self, rid, req, op):
         self.send_response(200); self.send_header("Content-Type", "text/event-stream")
         self.send_header("Cache-Control", "no-cache"); self.end_headers()
         def send(obj):
             self.wfile.write(f"data: {json.dumps(obj, ensure_ascii=False)}\n\n".encode()); self.wfile.flush()
         send(protocol.chunk(rid, req, {"role": "assistant", "content": ""}))
         sent = 0; deadline = time.time() + TIMEOUT
-        partial = transport.partial_path(rid)
+        
         while time.time() < deadline:
-            if partial.exists():
-                txt = partial.read_text()
-                if len(txt) > sent:
-                    send(protocol.chunk(rid, req, {"content": txt[sent:]})); sent = len(txt)
-            resp = self._read_resp(rid)
+            txt = op.partial(rid)
+            if len(txt) > sent:
+                send(protocol.chunk(rid, req, {"content": txt[sent:]})); sent = len(txt)
+            resp = op.poll(rid)
             if resp is not None:
                 content = resp.get("content", "")
                 if len(content) > sent: send(protocol.chunk(rid, req, {"content": content[sent:]}))
