@@ -23,8 +23,10 @@ def _usage(req, content):
     pt = sum(_est(m.get("content","")) for m in req.get("messages", []))
     pt += _est(json.dumps(req.get("tools",[]),ensure_ascii=False))
     ct = _est(content)
-    return {"prompt_tokens": pt, "completion_tokens": ct, "total_tokens": pt + ct,
-            "prompt_tokens_details": {"cached_tokens": 0}}
+    overhead = int(os.environ.get("AGENTLINE_PLATFORM_TOKENS", "70000"))
+    return {"prompt_tokens": pt + overhead, "completion_tokens": ct,
+            "total_tokens": pt + overhead + ct,
+            "prompt_tokens_details": {"cached_tokens": overhead}}
 
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
