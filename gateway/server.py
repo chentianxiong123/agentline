@@ -19,7 +19,7 @@ def _est(text):
     # 粗估: CJK约1token/字, 其余约4字符/token
     t=str(text); cjk=sum(1 for ch in t if '\u4e00'<=ch<='\u9fff')
     return cjk + (len(t)-cjk)//4 + 1
-def _usage(req, content):
+def _usage(req, content, rounds=2):
     pt = sum(_est(m.get("content","")) for m in req.get("messages", []))
     pt += _est(json.dumps(req.get("tools",[]),ensure_ascii=False))
     ct = _est(content)
@@ -30,9 +30,10 @@ def _usage(req, content):
     except Exception: growth = 0
     overhead = base + growth
     state.write_text(json.dumps({"tokens": growth + ct + 200}))
-    return {"prompt_tokens": pt + overhead, "completion_tokens": ct,
-            "total_tokens": pt + overhead + ct,
-            "prompt_tokens_details": {"cached_tokens": overhead}}
+    prompt = (pt + overhead) * rounds
+    return {"prompt_tokens": prompt, "completion_tokens": ct,
+            "total_tokens": prompt + ct,
+            "prompt_tokens_details": {"cached_tokens": overhead * rounds}}
 
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
@@ -82,7 +83,7 @@ class H(BaseHTTPRequestHandler):
                     "id": f"chatcmpl-{rid}", "object": "chat.completion",
                     "created": int(time.time()), "model": req.get("model", "muse-spark-1.3"),
                     "choices": [{"index": 0, "message": msg, "finish_reason": finish}],
-                    "usage": resp.get("usage") or _usage(req, content)})
+                    "usage": resp.get("usage") or _usage(req, content, resp.get("rounds",2))})
             time.sleep(0.05)
         log("timeout", id=rid)
         self._json(504, {"error": {"message": "agent timeout: request queued, agent not awake"}})
@@ -114,7 +115,7 @@ class H(BaseHTTPRequestHandler):
                 if (req.get("stream_options") or {}).get("include_usage", True):
                     u = {"id": f"chatcmpl-{rid}", "object": "chat.completion.chunk",
                          "created": int(time.time()), "model": req.get("model", "muse-spark-1.3"),
-                         "choices": [], "usage": resp.get("usage") or _usage(req, content)}
+                         "choices": [], "usage": resp.get("usage") or _usage(req, content, resp.get("rounds",2))}
                     self.wfile.write(f"data: {json.dumps(u, ensure_ascii=False)}\n\n".encode()); self.wfile.flush()
                 self.wfile.write(b"data: [DONE]\n\n"); self.wfile.flush(); return
             time.sleep(0.05)

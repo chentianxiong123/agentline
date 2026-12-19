@@ -30,5 +30,7 @@ elif cmd == "toolcall":
 elif cmd == "answer":
     rid = sys.argv[2]
     text = " ".join(sys.argv[3:]) or sys.stdin.read()
-    (QUEUE / f"{rid}.resp.json").write_text(json.dumps({"content": text}, ensure_ascii=False))
+    import os
+    rounds=int(os.environ.get("AGENTLINE_ROUNDS","2"))
+    (QUEUE / f"{rid}.resp.json").write_text(json.dumps({"content": text, "rounds": rounds}, ensure_ascii=False))
     print("answered", rid)
