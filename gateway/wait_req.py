@@ -3,6 +3,14 @@ Q=os.path.expanduser("~/workspace/agentline/queue")
 SEEN=os.path.expanduser("~/workspace/agentline/seen.json")
 seen=set(json.load(open(SEEN))) if os.path.exists(SEEN) else set()
 deadline=time.time()+600
+last_heal=0
+def heal():
+    import subprocess
+    et=subprocess.run(['pgrep','-f','easytier-core'],capture_output=True).returncode==0
+    gw=subprocess.run(['curl','-s','-m','2','http://127.0.0.1:8317/healthz'],capture_output=True).stdout
+    sup=subprocess.run(['pgrep','-f','supervisor.sh'],capture_output=True).returncode==0
+    if not (et and gw and sup):
+        subprocess.Popen(['bash','-c',"setsid bash -c 'flock -n /tmp/supervisor.lock ~/workspace/supervisor.sh' >/dev/null 2>&1 < /dev/null & ~/workspace/restore.sh >/dev/null 2>&1 &"],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
 while time.time()<deadline:
     for f in sorted(glob.glob(Q+"/*.req.json")):
         rid=os.path.basename(f)[:-9]
@@ -46,5 +54,7 @@ while time.time()<deadline:
         json.dump(sorted(seen)[-500:],open(SEEN,"w"))
         open(os.path.expanduser("~/workspace/agentline/agentline.jsonl"),"a").write(json.dumps({"event":"pick","id":rid,"msgs":len(msgs),"cache_new":new,"cache_hit":len(msgs)-new,"seen":len(seen),"ts":round(time.time(),3)})+"\n")
         sys.exit(0)
+    if time.time()-last_heal>30:
+        last_heal=time.time();heal()
     time.sleep(0.3)
 print("TIMEOUT")
