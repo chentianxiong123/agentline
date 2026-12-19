@@ -29,7 +29,7 @@
 
 ## 标准化
 
-- 模型名用真名 muse-spark-1.3
+- 模型名可配置（AGENTLINE_MODEL）
 - 日志 JSONL 一行一事件 ~/workspace/agentline/agentline.jsonl：
   - {"event":"req","id","model","msgs","stream","bytes","ts"}
   - {"event":"pick","id","msgs","cache_new","cache_hit","seen","ts"}
@@ -44,7 +44,7 @@
 1. 网关：`python3 gateway/server.py`（env: AGENTLINE_PORT/TOKEN/TIMEOUT/QUEUE）
 2. 接线员：建 fresh 旁聊，下发指令循环跑 `gateway/wait_req.py` +
    `gateway/agent_answer.py answer <id> <回复>`（长回复先 partial）
-3. 客户端 base_url 指网关，model=muse-spark-1.3
+3. 客户端 base_url 指网关，model=<AGENTLINE_MODEL>
 4. 验证：发请求看 agentline.jsonl 的 req→pick→resp 与 wait_s
 
 ## 已知限制
@@ -68,7 +68,7 @@
 
 ## 推广方法
 
-1. 目标用户: 有 Muse 账号+私有组网(EasyTier/Tailscale)的个人开发者
+1. 目标用户: 有常驻 agent 账号+私有组网(EasyTier/Tailscale)的个人开发者
 2. 交付物: 本仓库 gateway/ 三件套 + OPERATOR_PROMPT.md + 本文档
 3. 上手路径: 起网关→建fresh旁聊发提示词→客户端base_url指向网关→new-api加渠道
 4. 卖点: 不用梯子(EasyTier内网)、agent能力(工具回调)、真模型名、缓存防串话

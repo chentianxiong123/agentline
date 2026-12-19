@@ -1,6 +1,6 @@
 # AgentLine Skill
 
-把 Muse agent 接成 OpenAI 兼容端点（私人自用）。
+把常驻 agent 接成 OpenAI 兼容端点（私人自用）。
 
 ## 组件
 - gateway/server.py：OpenAI 网关 :8317，请求落盘文件队列

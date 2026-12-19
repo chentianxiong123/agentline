@@ -13,6 +13,7 @@ from pathlib import Path
 QUEUE = Path(os.environ.get("AGENTLINE_QUEUE", Path.home() / "workspace/agentline/queue"))
 QUEUE.mkdir(parents=True, exist_ok=True)
 TOKEN = os.environ.get("AGENTLINE_TOKEN", "")
+MODEL = os.environ.get("AGENTLINE_MODEL", "agentline-1")
 TIMEOUT = int(os.environ.get("AGENTLINE_TIMEOUT", "600"))
 
 def _est(text):
@@ -68,7 +69,7 @@ class H(BaseHTTPRequestHandler):
         if self.path.rstrip("/") in ("/v1/models", "/models"):
             if not self._auth(): return self._json(401, {"error": {"message": "unauthorized"}})
             return self._json(200, {"object": "list", "data": [
-                {"id": "muse-spark-1.3", "object": "model", "owned_by": "agentline"}]})
+                {"id": MODEL, "object": "model", "owned_by": "agentline"}]})
         if self.path == "/healthz": return self._json(200, {"ok": True})
         self._json(404, {"error": {"message": "not found"}})
     def do_POST(self):
@@ -122,7 +123,7 @@ class H(BaseHTTPRequestHandler):
                     return self._stream(rid, req, content, finish)
                 return self._json(200, {
                     "id": f"chatcmpl-{rid}", "object": "chat.completion",
-                    "created": int(time.time()), "model": req.get("model", "muse-spark-1.3"),
+                    "created": int(time.time()), "model": req.get("model", MODEL),
                     "choices": [{"index": 0, "message": msg, "finish_reason": finish}],
                     "usage": resp.get("usage") or _usage(req, content, resp.get("rounds",2), json.dumps(resp.get("tool_calls") or "",ensure_ascii=False)+str(resp.get("reasoning_content") or ""))})
             time.sleep(0.05)
@@ -133,7 +134,7 @@ class H(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-cache"); self.end_headers()
         def chunk(delta, fin=None):
             c = {"id": f"chatcmpl-{rid}", "object": "chat.completion.chunk",
-                 "created": int(time.time()), "model": req.get("model", "muse-spark-1.3"),
+                 "created": int(time.time()), "model": req.get("model", MODEL),
                  "choices": [{"index": 0, "delta": delta, "finish_reason": fin}]}
             self.wfile.write(f"data: {json.dumps(c, ensure_ascii=False)}\n\n".encode()); self.wfile.flush()
         chunk({"role": "assistant", "content": ""})
@@ -155,7 +156,7 @@ class H(BaseHTTPRequestHandler):
                 chunk({}, "tool_calls" if resp.get("tool_calls") else "stop")
                 if (req.get("stream_options") or {}).get("include_usage", True):
                     u = {"id": f"chatcmpl-{rid}", "object": "chat.completion.chunk",
-                         "created": int(time.time()), "model": req.get("model", "muse-spark-1.3"),
+                         "created": int(time.time()), "model": req.get("model", MODEL),
                          "choices": [], "usage": resp.get("usage") or _usage(req, content, resp.get("rounds",2), json.dumps(resp.get("tool_calls") or "",ensure_ascii=False)+str(resp.get("reasoning_content") or ""))}
                     self.wfile.write(f"data: {json.dumps(u, ensure_ascii=False)}\n\n".encode()); self.wfile.flush()
                 self.wfile.write(b"data: [DONE]\n\n"); self.wfile.flush(); return
@@ -166,7 +167,7 @@ class H(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-cache"); self.end_headers()
         def chunk(delta, fin=None):
             c = {"id": f"chatcmpl-{rid}", "object": "chat.completion.chunk",
-                 "created": int(time.time()), "model": req.get("model", "muse-spark-1.3"),
+                 "created": int(time.time()), "model": req.get("model", MODEL),
                  "choices": [{"index": 0, "delta": delta, "finish_reason": fin}]}
             self.wfile.write(f"data: {json.dumps(c, ensure_ascii=False)}\n\n".encode()); self.wfile.flush()
         chunk({"role": "assistant", "content": ""})
