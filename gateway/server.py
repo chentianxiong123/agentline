@@ -2,7 +2,7 @@
 """AgentLine gateway: OpenAI-compatible endpoint, agent answers via file queue.
 Client -> POST /v1/chat/completions -> queue/<id>.req.json -> agent writes <id>.resp.json -> reply.
 Pure stdlib. Bind 0.0.0.0:8317 (reach via EasyTier). Bearer token from env AGENTLINE_TOKEN."""
-import json, os, time, uuid, logging
+import json, os, time, uuid, logging, hashlib
 import pathlib; LOGF = pathlib.Path.home() / "workspace/agentline/agentline.jsonl"
 def log(event, **kw):
     kw.update(event=event, ts=round(time.time(), 3))
@@ -59,6 +59,21 @@ class H(BaseHTTPRequestHandler):
             if time.time() - old.stat().st_mtime > 3600:
                 for suf in (".req.json", ".resp.json", ".partial.txt"):
                     (QUEUE / (old.name.split(".")[0] + suf)).unlink(missing_ok=True)
+        # 缓存守卫: 历史消息命中率过低视为陌生会话,拒接防串话
+        msgs = req.get("messages", [])
+        if len(msgs) > 4:
+            seen_f = pathlib.Path.home() / "workspace/agentline/seen.json"
+            seen = set(json.loads(seen_f.read_text())) if seen_f.exists() else set()
+            hits = 0
+            for m in msgs:
+                c = m.get("content", "")
+                if isinstance(c, list):
+                    c = " ".join(p.get("text", "") or ("[图片:" + str(p.get("image_url", {}).get("url", ""))[:80] + "]" if p.get("type") == "image_url" else "") for p in c if isinstance(p, dict))
+                if hashlib.md5((str(m.get("role")) + str(c)).encode()).hexdigest() in seen:
+                    hits += 1
+            if hits / len(msgs) < 0.5:
+                log("reject", msgs=len(msgs), hits=hits)
+                return self._json(409, {"error": {"message": "cache miss: unknown session rejected", "type": "cache_miss", "code": "session_not_cached"}})
         rid = uuid.uuid4().hex[:16]
         (QUEUE / f"{rid}.req.json").write_text(json.dumps(
             {"id": rid, "ts": time.time(), "request": req}, ensure_ascii=False))
