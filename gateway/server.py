@@ -3,7 +3,7 @@
 Client -> POST /v1/chat/completions -> queue/<id>.req.json -> agent writes <id>.resp.json -> reply.
 Pure stdlib. Bind 0.0.0.0:8317 (reach via EasyTier). Bearer token from env AGENTLINE_TOKEN."""
 import json, os, time, uuid, logging
-LOGF = QUEUE.parent / "agentline.jsonl"
+LOGF = Path.home() / "workspace/agentline/agentline.jsonl"
 def log(event, **kw):
     kw.update(event=event, ts=round(time.time(), 3))
     with open(LOGF, "a") as f: f.write(json.dumps(kw, ensure_ascii=False) + "\n")
