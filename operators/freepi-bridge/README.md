@@ -1,0 +1,22 @@
+# freepi-bridge operator
+
+把 free-pi TUI 程序化:插件跑在 free-pi 进程内(官方 ExtensionAPI),
+开 HTTP 端口收 prompt,sendUserMessage 喂进会话,message_update 收集
+流式文本,agent_end 返回。不抓屏、不借凭据、广告/consent 照走。
+
+## 接口
+- `GET /healthz` -> `{"ok":true}`
+- `POST /prompt` `{"prompt":"..."}` -> `{"text":"..."}`(串行队列)
+
+## 安装(华为机实测)
+1. 插件放 `~/.pi/extensions/agentline-bridge.js`(只放一处,多处重复
+   加载会端口冲突;扩展名用 .js,.mjs 不识别)
+2. tmux 后台起 free-pi-cli,首次确认 Trust this folder
+3. curl localhost:8318/healthz 验证
+
+## 系统提示改造
+before_agent_start 钩子可替换/追加 systemPrompt、setActiveTools
+屏蔽工具、tool_call 拦截。示例已注入回复前缀【桥】验证生效。
+
+## 性能
+进程常驻 RSS 约 130MB,两轮对话 +6MB;插件额外几 MB,空闲零 CPU。
