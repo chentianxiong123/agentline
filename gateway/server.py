@@ -11,6 +11,11 @@ QUEUE.mkdir(parents=True, exist_ok=True)
 TOKEN = os.environ.get("AGENTLINE_TOKEN", "")
 TIMEOUT = int(os.environ.get("AGENTLINE_TIMEOUT", "600"))
 
+def _usage(req, content):
+    pt = sum(len(str(m.get("content", ""))) for m in req.get("messages", [])) // 2
+    ct = len(content) // 2
+    return {"prompt_tokens": pt, "completion_tokens": ct, "total_tokens": pt + ct}
+
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
     def _json(self, code, obj):
@@ -42,6 +47,7 @@ class H(BaseHTTPRequestHandler):
                 except Exception: time.sleep(0.2); continue
                 content = resp.get("content", "")
                 msg = {"role": "assistant", "content": content}
+                if resp.get("reasoning_content"): msg["reasoning_content"] = resp["reasoning_content"]
                 if resp.get("tool_calls"): msg["tool_calls"] = resp["tool_calls"]
                 finish = "tool_calls" if resp.get("tool_calls") else "stop"
                 if req.get("stream"):
@@ -50,8 +56,8 @@ class H(BaseHTTPRequestHandler):
                     "id": f"chatcmpl-{rid}", "object": "chat.completion",
                     "created": int(time.time()), "model": req.get("model", "muse-spark-1.3"),
                     "choices": [{"index": 0, "message": msg, "finish_reason": finish}],
-                    "usage": resp.get("usage", {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0})})
-            time.sleep(0.5)
+                    "usage": resp.get("usage") or _usage(req, content)})
+            time.sleep(0.05)
         self._json(504, {"error": {"message": "agent timeout: request queued, agent not awake"}})
     def _stream(self, rid, req, content, finish):
         self.send_response(200); self.send_header("Content-Type", "text/event-stream")
