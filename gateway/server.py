@@ -3,8 +3,10 @@
 Client -> POST /v1/chat/completions -> queue/<id>.req.json -> agent writes <id>.resp.json -> reply.
 Pure stdlib. Bind 0.0.0.0:8317 (reach via EasyTier). Bearer token from env AGENTLINE_TOKEN."""
 import json, os, time, uuid, logging
-logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%H:%M:%S")
-log = logging.getLogger("agentline")
+LOGF = QUEUE.parent / "agentline.jsonl"
+def log(event, **kw):
+    kw.update(event=event, ts=round(time.time(), 3))
+    with open(LOGF, "a") as f: f.write(json.dumps(kw, ensure_ascii=False) + "\n")
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -45,7 +47,7 @@ class H(BaseHTTPRequestHandler):
         rid = uuid.uuid4().hex[:16]
         (QUEUE / f"{rid}.req.json").write_text(json.dumps(
             {"id": rid, "ts": time.time(), "request": req}, ensure_ascii=False))
-        log.info("REQ %s model=%s msgs=%d stream=%s bytes=%d", rid, req.get("model"), len(req.get("messages", [])), bool(req.get("stream")), len(json.dumps(req)))
+        log("req", id=rid, model=req.get("model"), msgs=len(req.get("messages", [])), stream=bool(req.get("stream")), bytes=len(json.dumps(req)))
         resp_file = QUEUE / f"{rid}.resp.json"
         if req.get("stream"):
             return self._stream_live(rid, req, resp_file)
@@ -55,7 +57,7 @@ class H(BaseHTTPRequestHandler):
                 try: resp = json.loads(resp_file.read_text())
                 except Exception: time.sleep(0.2); continue
                 content = resp.get("content", "")
-                log.info("RESP %s wait=%.2fs chars=%d", rid, time.time() - (deadline - TIMEOUT), len(content))
+                log("resp", id=rid, wait_s=round(time.time() - (deadline - TIMEOUT), 3), chars=len(content))
                 msg = {"role": "assistant", "content": content}
                 if resp.get("reasoning_content"): msg["reasoning_content"] = resp["reasoning_content"]
                 if resp.get("tool_calls"): msg["tool_calls"] = resp["tool_calls"]
@@ -68,7 +70,7 @@ class H(BaseHTTPRequestHandler):
                     "choices": [{"index": 0, "message": msg, "finish_reason": finish}],
                     "usage": resp.get("usage") or _usage(req, content)})
             time.sleep(0.05)
-        log.info("TIMEOUT %s", rid)
+        log("timeout", id=rid)
         self._json(504, {"error": {"message": "agent timeout: request queued, agent not awake"}})
     def _stream_live(self, rid, req, resp_file):
         self.send_response(200); self.send_header("Content-Type", "text/event-stream")
@@ -91,6 +93,7 @@ class H(BaseHTTPRequestHandler):
                 except Exception: time.sleep(0.05); continue
                 content = resp.get("content", "")
                 if len(content) > sent: chunk({"content": content[sent:]})
+                log("resp", id=rid, wait_s=round(time.time() - (deadline - TIMEOUT), 3), chars=len(content), stream=True)
                 chunk({}, "tool_calls" if resp.get("tool_calls") else "stop")
                 self.wfile.write(b"data: [DONE]\n\n"); self.wfile.flush(); return
             time.sleep(0.05)
