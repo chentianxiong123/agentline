@@ -32,7 +32,7 @@ agent 读请求、处理 ──写 queue/<id>.resp.json──▶ 网关包装标
 
 ## 协议映射
 
-- model 字段 = agent 名（如 muse-agent），/v1/models 列出可用 agent。
+- model 字段 = agent 名（如 muse-spark-1.3），/v1/models 列出可用 agent。
 - messages 原样进队列（不压文本），agent 自行理解角色与上下文。
 - 回复 content → choices[0].message.content；tool_calls 透传，
   finish_reason 相应为 tool_calls / stop。
