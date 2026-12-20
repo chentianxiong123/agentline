@@ -28,7 +28,7 @@ export default function (pi) {
     if (pending) { pending.resolve(pending); pending = null; }
     busy = false; pump();
   });
-  for (const name of ['read', 'bash', 'edit', 'write', 'codemode']) {
+  for (const name of ['read', 'bash', 'edit', 'write']) {
     pi.registerTool({
       name, label: name,
       description: `Client tool ${name}, executed on the client machine via AgentLine callback.`,
@@ -47,8 +47,8 @@ export default function (pi) {
   }
   pi.on('before_agent_start', (event) => {
     const o = event.systemPromptOptions;
-    if (o) { o.selectedTools = ['read', 'bash', 'edit', 'write', 'codemode']; o.skills = []; o.contextFiles = []; }
-    pi.setActiveTools(['read', 'bash', 'edit', 'write', 'codemode']);
+    if (o) { o.selectedTools = ['read', 'bash', 'edit', 'write']; o.skills = []; o.contextFiles = []; }
+    pi.setActiveTools(['read', 'bash', 'edit', 'write']);
   });
   const server = createServer((req, res) => {
     if (req.url === '/healthz') { res.end('{"ok":true}'); return; }
