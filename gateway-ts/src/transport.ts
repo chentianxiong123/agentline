@@ -6,4 +6,4 @@ export const respPath=(rid:string)=>path.join(QUEUE,rid+'.resp.json');
 export const partialPath=(rid:string)=>path.join(QUEUE,rid+'.partial.txt');
 export function cleanupOld(maxAge=3600){for(const n of fs.readdirSync(QUEUE)){if(!n.endsWith('.req.json'))continue;
 const f=path.join(QUEUE,n); if(Date.now()-fs.statSync(f).mtimeMs>maxAge*1000)
-for(const suf of ['.req.json','.resp.json','.partial.txt'])try{fs.unlinkSync(path.join(QUEUE,n.split('.')[0]+suf))}catch{}}}
+for(const suf of ['.req.json','.resp.json','.partial.txt'])try{fs.unlinkSync(path.join(QUEUE,n.split('.')[0]+suf))}catch(e){if((e as NodeJS.ErrnoException).code!=='ENOENT')throw e}}}

@@ -7,8 +7,9 @@ function json(res:http.ServerResponse,code:number,obj:unknown){const b=JSON.stri
 res.writeHead(code,{'Content-Type':'application/json','Content-Length':Buffer.byteLength(b)});res.end(b)}
 const auth=(req:http.IncomingMessage)=>!TOKEN||req.headers.authorization==='Bearer '+TOKEN;
 async function body(req:http.IncomingMessage){const cs:Buffer[]=[];for await(const c of req)cs.push(c as Buffer);
-try{return JSON.parse(Buffer.concat(cs).toString()||'{}')}catch{return{}}}
-const server=http.createServer(async(req,res)=>{const p=(req.url||'').replace(/\/$/,'')||'/';
+return JSON.parse(Buffer.concat(cs).toString()||'{}')}
+export function createServer(){return http.createServer(async(req,res)=>{try{await handle(req,res)}catch(e){console.error('server error',e);if(!res.headersSent)json(res,500,{error:{message:String(e),code:'internal_error'}});else res.end()}})}
+async function handle(req:http.IncomingMessage,res:http.ServerResponse){const p=(req.url||'').replace(/\/$/,'')||'/';
 if(req.method==='GET'&&(p==='/v1/models'||p==='/models')){if(!auth(req))return json(res,401,{error:{message:'unauthorized'}});
 return json(res,200,{object:'list',data:[...operators.ROUTES.keys()].map(id=>({id,object:'model',owned_by:'agentline'}))})}
 if(req.method==='GET'&&p==='/healthz')return json(res,200,{ok:true});
@@ -41,8 +42,8 @@ res.end('data: [DONE]\n\n');return}
 await sleep(50)}
 send(protocol.chunk(rid,r,{},'stop'));res.end('data: [DONE]\n\n');return}
 while(Date.now()-t0<TIMEOUT*1000){const resp=op.poll(rid);
-if(resp){log('resp',{id:rid,wait_s:+((Date.now()-t0)/1000).toFixed(3),chars:(resp.content||'').length});
+if(resp){if(resp.error)return json(res,502,{error:resp.error});log('resp',{id:rid,wait_s:+((Date.now()-t0)/1000).toFixed(3),chars:(resp.content||'').length});
 return json(res,200,protocol.completion(rid,r,resp,op.profile))}
 await sleep(50)}
-log('timeout',{id:rid});json(res,504,{error:{message:'agent timeout: request queued, agent not awake'}})});
-server.listen(PORT,'0.0.0.0',()=>console.log(`agentline gateway-ts on 0.0.0.0:${PORT}, queue=${QUEUE}`));
+log('timeout',{id:rid});json(res,504,{error:{message:'agent timeout: request queued, agent not awake'}})}
+if(process.argv[1]&&import.meta.url===new URL('file://'+process.argv[1]).href)createServer().listen(PORT,'0.0.0.0',()=>console.log(`agentline gateway-ts on 0.0.0.0:${PORT}, queue=${QUEUE}`));

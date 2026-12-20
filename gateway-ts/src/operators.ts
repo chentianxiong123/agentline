@@ -4,8 +4,8 @@ export interface Operator{guard:boolean;profile:Profile;submit(req:Req):string;p
 export class QueueOperator implements Operator{guard=false;
 profile={platform_tokens:+(process.env.AGENTLINE_PLATFORM_TOKENS||90000),growth:true};
 submit(req:Req){return transport.submit(req)}
-poll(rid:string){try{return JSON.parse(fs.readFileSync(transport.respPath(rid),'utf8'))}catch{return null}}
-partial(rid:string){try{return fs.readFileSync(transport.partialPath(rid),'utf8')}catch{return ''}}}
+poll(rid:string){try{return JSON.parse(fs.readFileSync(transport.respPath(rid),'utf8'))}catch(e){if((e as NodeJS.ErrnoException).code==='ENOENT')return null;throw e}}
+partial(rid:string){try{return fs.readFileSync(transport.partialPath(rid),'utf8')}catch(e){if((e as NodeJS.ErrnoException).code==='ENOENT')return '';throw e}}}
 type Slot={resolve:(s:string)=>void};
 export class BridgeOperator implements Operator{guard=false;
 profile={platform_tokens:+(process.env.AGENTLINE_FREEPI_PLATFORM_TOKENS||12000),growth:false};
@@ -21,22 +21,22 @@ for(const m of msgs){const h=crypto.createHash('md5').update(String(m.role)+JSON
 if(this.seen.has(h))continue; this.seen.add(h); if(m.role==='user'){const c=m.content; fresh.push(Array.isArray(c)?c.map((x:any)=>String(x?.text||'')).join('\n'):String(c||''))}}
 const last=msgs[msgs.length-1]?.content; const prompt=fresh.length?fresh.join('\n'):(Array.isArray(last)?last.map((x:any)=>String(x?.text||'')).join('\n'):String(last||''));
 fetch(this.url+'/prompt',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt})})
-.then(r=>r.json()).then((j:Record<string,unknown>)=>{
+.then(async r=>{if(!r.ok)throw new Error('bridge_http_'+r.status+': '+(await r.text()));return r.json()}).then((j:Record<string,unknown>)=>{
 const resp:Resp={content:String(j.text||'')};
 const us=j.usage as Record<string,number>|undefined;
 if(us){const pt=(us.input||0)+(us.cacheRead||0)+(us.cacheWrite||0);
 resp.usage={prompt_tokens:pt,completion_tokens:us.output||0,total_tokens:pt+(us.output||0),prompt_tokens_details:{cached_tokens:us.cacheRead||0}}}
 if(j.thinking)resp.reasoning_content=String(j.thinking);
-this.done.set(rid,resp)}).catch(e=>this.done.set(rid,{content:'[bridge error] '+e}));
+this.done.set(rid,resp)}).catch(e=>{console.error('bridge error',e);this.done.set(rid,{content:'',error:{message:String(e),code:'bridge_error'}})});
 return rid}
 poll(rid:string){if(this.batch.length&&(this.expected>0&&this.batch.length>=this.expected||Date.now()-this.batchT>500)){
 const b=this.batch.splice(0);this.expected=0;return{content:'',tool_calls:b}}
-const r=this.done.get(rid); if(r){this.done.delete(rid);return r} return null}
+const e=this.done.entries().next(); if(!e.done){this.done.delete(e.value[0]);return e.value[1]} return null}
 partial(){return ''}
-toolCall(name:string,args:unknown){return new Promise<string>(resolve=>{
+toolCall(name:string,args:unknown){return new Promise<string>((resolve,reject)=>{
 const tc={id:'call_'+crypto.randomUUID().replace(/-/g,'').slice(0,12),type:'function',function:{name,arguments:JSON.stringify(args)}};
 if(!this.batch.length)this.batchT=Date.now(); this.batch.push(tc); this.waiters.push({resolve});
-setTimeout(()=>resolve(''),300000)})}
+const t=setTimeout(()=>reject(new Error('tool_call_timeout: '+name)),300000);t.unref()})}
 setExpected(n:number){this.expected=n}}
 export const ROUTES=new Map<string,Operator>();
 ROUTES.set(process.env.AGENTLINE_MODEL||'agentline-1',new QueueOperator());

@@ -5,6 +5,7 @@
   "private": true,
   "scripts": {
     "start": "node src/server.ts",
-    "build": "tsc -p tsconfig.json"
+    "build": "tsc -p tsconfig.json",
+    "test": "node --test test/*.test.ts"
   }
 }
