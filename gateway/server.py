@@ -29,7 +29,8 @@ class H(BaseHTTPRequestHandler):
         self._json(404, {"error": {"message": "not found"}})
     def do_POST(self):
         if self.path == "/batch-count":
-            for op in ROUTES.values():
+            req = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
+            for op in operators.ROUTES.values():
                 if hasattr(op, "expected"): op.expected = int(req.get("count", 0))
             self._json(200, {"ok": True}); return
         if self.path == "/tool-call":
