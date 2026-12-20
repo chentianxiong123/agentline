@@ -42,7 +42,10 @@ class BridgeOperator:
             h = hashlib.md5((str(m.get("role")) + str(m.get("content", ""))).encode()).hexdigest()
             if h in self.seen: continue
             self.seen.add(h)
-            if m.get("role") == "user": new_users.append(str(m.get("content", "")))
+            if m.get("role") == "user":
+                c = m.get("content", "")
+                if isinstance(c, list): c = "\n".join(str(x.get("text", "")) for x in c if isinstance(x, dict))
+                new_users.append(str(c))
         prompt = "\n".join(new_users) if new_users else (str(msgs[-1].get("content", "")) if msgs else "")
         def run():
             try:
