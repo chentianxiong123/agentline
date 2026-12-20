@@ -24,7 +24,7 @@ class H(BaseHTTPRequestHandler):
         if self.path.rstrip("/") in ("/v1/models", "/models"):
             if not self._auth(): return self._json(401, {"error": {"message": "unauthorized"}})
             return self._json(200, {"object": "list", "data": [
-                {"id": MODEL, "object": "model", "owned_by": "agentline"}]})
+                {"id": m, "object": "model", "owned_by": "agentline"} for m in operators.ROUTES]})
         if self.path == "/healthz": return self._json(200, {"ok": True})
         self._json(404, {"error": {"message": "not found"}})
     def do_POST(self):

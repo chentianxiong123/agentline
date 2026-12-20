@@ -23,7 +23,7 @@ class BridgeOperator:
             try:
                 r = urllib.request.Request(self.url + "/prompt", data=json.dumps({"prompt": prompt}).encode(),
                                            headers={"Content-Type": "application/json"})
-                self.done[rid] = {"content": json.loads(urllib.request.urlopen(r, timeout=300).read()).get("text", "")}
+                self.done[rid] = {"content": json.loads(urllib.request.build_opener(urllib.request.ProxyHandler({})).open(r, timeout=300).read()).get("text", "")}
             except Exception as e: self.done[rid] = {"content": f"[bridge error] {e}"}
         threading.Thread(target=run, daemon=True).start(); return rid
     def poll(self, rid): return self.done.pop(rid, None)
