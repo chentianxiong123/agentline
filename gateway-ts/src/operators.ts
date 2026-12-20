@@ -1,4 +1,5 @@
 import fs from 'node:fs'; import crypto from 'node:crypto';
+import {SessionStore} from './session.ts';
 import * as transport from './transport.ts'; import type {Req,Resp} from './config.ts'; import type {Profile} from './usage.ts';
 export interface Operator{guard:boolean;profile:Profile;submit(req:Req):string;poll(rid:string):Resp|null;partial(rid:string):string;toolCall?(name:string,args:unknown):Promise<string>}
 export class QueueOperator implements Operator{guard=false;
@@ -9,7 +10,7 @@ partial(rid:string){try{return fs.readFileSync(transport.partialPath(rid),'utf8'
 type Slot={resolve:(s:string)=>void};
 export class BridgeOperator implements Operator{guard=false;
 profile={platform_tokens:+(process.env.AGENTLINE_FREEPI_PLATFORM_TOKENS||12000),growth:false};
-url:string;done=new Map<string,Resp>();seen=new Set<string>();batch:unknown[]=[];waiters:Slot[]=[];batchT=0;expected=0;
+url:string;done=new Map<string,Resp>();seen=new Set<string>();sessions=new SessionStore();batch:unknown[]=[];waiters:Slot[]=[];batchT=0;expected=0;
 constructor(url:string){this.url=url.replace(/\/$/,'')}
 submit(req:Req){const rid=crypto.randomUUID().replace(/-/g,'').slice(0,16);const msgs=req.messages||[];
 if(msgs.length&&msgs[msgs.length-1].role==='tool'){
