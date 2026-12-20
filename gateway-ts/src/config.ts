@@ -1,0 +1,15 @@
+import os from 'node:os'; import path from 'node:path';
+export const HOME=path.join(os.homedir(),'workspace/agentline');
+export const QUEUE=process.env.AGENTLINE_QUEUE||path.join(HOME,'queue');
+export const TOKEN=process.env.AGENTLINE_TOKEN||'';
+export const MODEL=process.env.AGENTLINE_MODEL||'agentline-1';
+export const TIMEOUT=+(process.env.AGENTLINE_TIMEOUT||600);
+export const PORT=+(process.env.AGENTLINE_PORT||8317);
+export const PLATFORM_TOKENS=+(process.env.AGENTLINE_PLATFORM_TOKENS||90000);
+export const LOGF=path.join(HOME,'agentline.jsonl');
+export const SEENF=path.join(HOME,'seen.json');
+export const GROWTHF=path.join(HOME,'operator_growth.json');
+export const IMGDIR=path.join(HOME,'images');
+export type Msg={role:string;content?:unknown;[k:string]:unknown};
+export type Req={model?:string;messages?:Msg[];tools?:unknown[];stream?:boolean;stream_options?:{include_usage?:boolean};[k:string]:unknown};
+export type Resp={content?:string;tool_calls?:unknown[];reasoning_content?:string;rounds?:number;usage?:unknown};

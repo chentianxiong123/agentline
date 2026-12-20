@@ -1,0 +1,48 @@
+import http from 'node:http';
+import {QUEUE,TOKEN,PORT,TIMEOUT,type Req} from './config.ts'; import {log} from './log.ts';
+import {extractImages} from './media.ts'; import {check as guardCheck} from './guard.ts';
+import * as transport from './transport.ts'; import * as protocol from './protocol.ts'; import * as operators from './operators.ts';
+const sleep=(ms:number)=>new Promise(r=>setTimeout(r,ms));
+function json(res:http.ServerResponse,code:number,obj:unknown){const b=JSON.stringify(obj);
+res.writeHead(code,{'Content-Type':'application/json','Content-Length':Buffer.byteLength(b)});res.end(b)}
+const auth=(req:http.IncomingMessage)=>!TOKEN||req.headers.authorization==='Bearer '+TOKEN;
+async function body(req:http.IncomingMessage){const cs:Buffer[]=[];for await(const c of req)cs.push(c as Buffer);
+try{return JSON.parse(Buffer.concat(cs).toString()||'{}')}catch{return{}}}
+const server=http.createServer(async(req,res)=>{const p=(req.url||'').replace(/\/$/,'')||'/';
+if(req.method==='GET'&&(p==='/v1/models'||p==='/models')){if(!auth(req))return json(res,401,{error:{message:'unauthorized'}});
+return json(res,200,{object:'list',data:[...operators.ROUTES.keys()].map(id=>({id,object:'model',owned_by:'agentline'}))})}
+if(req.method==='GET'&&p==='/healthz')return json(res,200,{ok:true});
+if(req.method==='POST'&&p==='/tool-call'){const b=await body(req);
+for(const op of operators.ROUTES.values())if(op.toolCall){const r=await op.toolCall(String(b.name),b.arguments||{});return json(res,200,{result:r})}
+return json(res,404,{error:{message:'no bridge operator'}})}
+if(req.method==='POST'&&p==='/batch-count'){const b=await body(req);
+for(const op of operators.ROUTES.values())if(op instanceof operators.BridgeOperator)op.setExpected(+b.count||0);
+return json(res,200,{ok:true})}
+if(req.method!=='POST'||!(p==='/v1/chat/completions'||p==='/chat/completions'))return json(res,404,{error:{message:'not found'}});
+if(!auth(req))return json(res,401,{error:{message:'unauthorized'}});
+const r=await body(req) as Req; extractImages(r); transport.cleanupOld();
+const op=operators.route(r.model);
+if(op.guard&&!guardCheck(r.messages||[]))return json(res,409,{error:{message:'cache miss: unknown session rejected',type:'cache_miss',code:'session_not_cached'}});
+const rid=op.submit(r); const t0=Date.now();
+log('req',{id:rid,model:r.model,msgs:(r.messages||[]).length,stream:!!r.stream,bytes:JSON.stringify(r).length});
+if(r.stream){res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-cache'});
+const send=(o:unknown)=>res.write('data: '+JSON.stringify(o)+'\n\n');
+send(protocol.chunk(rid,r,{role:'assistant',content:''})); let sent=0;
+while(Date.now()-t0<TIMEOUT*1000){const txt=op.partial(rid);
+if(txt.length>sent){send(protocol.chunk(rid,r,{content:txt.slice(sent)}));sent=txt.length}
+const resp=op.poll(rid);
+if(resp){const content=resp.content||'';
+if(content.length>sent)send(protocol.chunk(rid,r,{content:content.slice(sent)}));
+log('resp',{id:rid,wait_s:+((Date.now()-t0)/1000).toFixed(3),chars:content.length,stream:true});
+if(resp.tool_calls)send(protocol.chunk(rid,r,{tool_calls:(resp.tool_calls as unknown[]).map((tc,i)=>({index:i,...(tc as object)}))}));
+send(protocol.chunk(rid,r,{},resp.tool_calls?'tool_calls':'stop'));
+if(r.stream_options?.include_usage!==false)send(protocol.usageChunk(rid,r,resp,op.profile));
+res.end('data: [DONE]\n\n');return}
+await sleep(50)}
+send(protocol.chunk(rid,r,{},'stop'));res.end('data: [DONE]\n\n');return}
+while(Date.now()-t0<TIMEOUT*1000){const resp=op.poll(rid);
+if(resp){log('resp',{id:rid,wait_s:+((Date.now()-t0)/1000).toFixed(3),chars:(resp.content||'').length});
+return json(res,200,protocol.completion(rid,r,resp,op.profile))}
+await sleep(50)}
+log('timeout',{id:rid});json(res,504,{error:{message:'agent timeout: request queued, agent not awake'}})});
+server.listen(PORT,'0.0.0.0',()=>console.log(`agentline gateway-ts on 0.0.0.0:${PORT}, queue=${QUEUE}`));
