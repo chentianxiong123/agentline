@@ -4,6 +4,8 @@ QueueOperator 文件队列(常驻 agent);BridgeOperator HTTP 桥(free-pi 插件)
 import json, os, threading, urllib.request, uuid
 import transport
 class QueueOperator:
+    guard = True
+    profile = {"platform_tokens": int(os.environ.get("AGENTLINE_PLATFORM_TOKENS", "90000")), "growth": True}
     def submit(self, req): return transport.submit(req)
     def poll(self, rid):
         f = transport.resp_path(rid)
@@ -15,6 +17,8 @@ class QueueOperator:
         return f.read_text() if f.exists() else ""
 class BridgeOperator:
     """free-pi 桥:只收 prompt,回 text。messages 压成 prompt,tools 靠 MCP 侧。"""
+    guard = False
+    profile = {"platform_tokens": int(os.environ.get("AGENTLINE_FREEPI_PLATFORM_TOKENS", "12000")), "growth": False}
     def __init__(self, url): self.url, self.done = url.rstrip("/"), {}
     def submit(self, req):
         rid = uuid.uuid4().hex[:16]

@@ -34,9 +34,10 @@ class H(BaseHTTPRequestHandler):
         req = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
         extract_images(req)
         transport.cleanup_old()
-        if not guard_check(req.get("messages", [])):
+        op = operators.route(req.get("model"))
+        if op.guard and not guard_check(req.get("messages", [])):
             return self._json(409, {"error": {"message": "cache miss: unknown session rejected", "type": "cache_miss", "code": "session_not_cached"}})
-        op = operators.route(req.get("model")); rid = op.submit(req)
+        rid = op.submit(req)
         log("req", id=rid, model=req.get("model"), msgs=len(req.get("messages", [])),
             stream=bool(req.get("stream")), bytes=len(json.dumps(req)))
         if req.get("stream"): return self._stream_live(rid, req, op)
@@ -45,7 +46,7 @@ class H(BaseHTTPRequestHandler):
             resp = op.poll(rid)
             if resp is not None:
                 log("resp", id=rid, wait_s=round(time.time() - (deadline - TIMEOUT), 3), chars=len(resp.get("content", "")))
-                return self._json(200, protocol.completion(rid, req, resp))
+                return self._json(200, protocol.completion(rid, req, resp, op.profile))
             time.sleep(0.05)
         log("timeout", id=rid)
         self._json(504, {"error": {"message": "agent timeout: request queued, agent not awake"}})
@@ -75,7 +76,7 @@ class H(BaseHTTPRequestHandler):
                     send(protocol.chunk(rid, req, {"tool_calls": [{"index": i, **tc} for i, tc in enumerate(resp["tool_calls"] )]}))
                 send(protocol.chunk(rid, req, {}, "tool_calls" if resp.get("tool_calls") else "stop"))
                 if (req.get("stream_options") or {}).get("include_usage", True):
-                    send(protocol.usage_chunk(rid, req, resp))
+                    send(protocol.usage_chunk(rid, req, resp, op.profile))
                 self.wfile.write(b"data: [DONE]\n\n"); self.wfile.flush(); return
             time.sleep(0.05)
         send(protocol.chunk(rid, req, {}, "stop"))
