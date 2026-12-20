@@ -19,7 +19,7 @@ class BridgeOperator:
     profile = {"platform_tokens": int(os.environ.get("AGENTLINE_FREEPI_PLATFORM_TOKENS", "12000")), "growth": False}
     def __init__(self, url):
         self.url, self.done = url.rstrip("/"), {}
-        self.batch = []; self.waiters = []
+        self.batch = []; self.waiters = []; self.seen = set()
     def tool_call(self, name, args):
         import time
         tc = {"id": "call_" + uuid.uuid4().hex[:12], "type": "function",
@@ -37,6 +37,12 @@ class BridgeOperator:
                 slot["result"] = r; slot["event"].set()
             self.waiters = []
             return rid
+        import hashlib
+        hashes = [hashlib.md5(json.dumps(m, ensure_ascii=False, sort_keys=True).encode()).hexdigest() for m in msgs]
+        hit = sum(1 for h in hashes if h in self.seen)
+        if len(msgs) > 4 and self.seen and hit / len(msgs) < 0.5 and not any(str(m.get("content","")).startswith("The conversation history") for m in msgs):
+            self.results[rid] = {"content": "[cache_miss] unknown session rejected", "usage": None}; return rid
+        self.seen.update(hashes)
         users = [str(m.get("content", "")) for m in msgs if m.get("role") == "user"]
         prompt = users[-1] if users else ""
         def run():
