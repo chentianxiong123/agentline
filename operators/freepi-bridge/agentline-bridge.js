@@ -5,15 +5,20 @@ export default function (pi) {
   function pump() {
     if (busy || !queue.length) return;
     busy = true; const job = queue.shift();
-    pending = { resolve: job.resolve, text: '' };
+    pending = { resolve: job.resolve, text: '', usage: null, thinking: '' };
     pi.sendUserMessage(job.prompt);
   }
   pi.on('message_update', (event) => {
     const d = event?.assistantMessageEvent;
     if (pending && d?.type === 'text_delta') pending.text += d.delta || '';
   });
+  pi.on('message_end', (event) => {
+    if (pending && event.message?.usage) pending.usage = event.message.usage;
+    const c = event.message?.content;
+    if (pending && Array.isArray(c)) for (const b of c) if (b.type === 'thinking') pending.thinking += b.thinking || '';
+  });
   pi.on('agent_end', () => {
-    if (pending) { pending.resolve(pending.text); pending = null; }
+    if (pending) { pending.resolve(pending); pending = null; }
     busy = false; pump();
   });
   for (const name of ['read', 'bash', 'edit', 'write']) {
@@ -35,7 +40,7 @@ export default function (pi) {
   }
   pi.on('before_agent_start', (event) => {
     const o = event.systemPromptOptions;
-    if (o) { o.selectedTools = ['read', 'bash', 'edit', 'write']; }
+    if (o) { o.selectedTools = ['read', 'bash', 'edit', 'write']; o.skills = []; o.contextFiles = []; }
     pi.setActiveTools(['read', 'bash', 'edit', 'write']);
   });
   const server = createServer((req, res) => {
@@ -48,7 +53,7 @@ export default function (pi) {
       try { prompt = JSON.parse(body).prompt || ''; } catch {}
       if (!prompt) { res.statusCode = 400; res.end('{"error":"prompt required"}'); return; }
       new Promise((resolve) => { queue.push({ prompt, resolve }); pump(); })
-        .then((text) => { res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify({ text })); });
+        .then((p) => { res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify({ text: p.text, usage: p.usage, thinking: p.thinking })); });
     });
   });
   server.listen(8318, '0.0.0.0');

@@ -38,8 +38,15 @@ class BridgeOperator:
             try:
                 r = urllib.request.Request(self.url + "/prompt", data=json.dumps({"prompt": prompt}).encode(),
                                            headers={"Content-Type": "application/json"})
-                text = json.loads(urllib.request.build_opener(urllib.request.ProxyHandler({})).open(r, timeout=600).read()).get("text", "")
-                self.final = {"content": text}
+                j = json.loads(urllib.request.build_opener(urllib.request.ProxyHandler({})).open(r, timeout=600).read())
+                self.final = {"content": j.get("text", "")}
+                u = j.get("usage") or {}
+                if u:
+                    pt = u.get("input", 0) + u.get("cacheRead", 0) + u.get("cacheWrite", 0)
+                    ct = u.get("output", 0)
+                    self.final["usage"] = {"prompt_tokens": pt, "completion_tokens": ct,
+                        "total_tokens": pt + ct,
+                        "prompt_tokens_details": {"cached_tokens": u.get("cacheRead", 0)}}
             except Exception as e: self.final = {"content": f"[bridge error] {e}"}
         self.final = None
         threading.Thread(target=run, daemon=True).start(); return rid
