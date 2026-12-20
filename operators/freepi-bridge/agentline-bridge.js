@@ -1,13 +1,10 @@
 import { createServer } from 'node:http';
-// AgentLine bridge: thin HTTP API inside free-pi process via ExtensionAPI.
+const CALLBACK = process.env.AGENTLINE_CALLBACK || 'http://192.168.31.204:8319/tool-call';
 export default function (pi) {
-  let pending = null;
-  const queue = [];
-  let busy = false;
+  let pending = null; const queue = []; let busy = false;
   function pump() {
     if (busy || !queue.length) return;
-    busy = true;
-    const job = queue.shift();
+    busy = true; const job = queue.shift();
     pending = { resolve: job.resolve, text: '' };
     pi.sendUserMessage(job.prompt);
   }
@@ -19,10 +16,27 @@ export default function (pi) {
     if (pending) { pending.resolve(pending.text); pending = null; }
     busy = false; pump();
   });
+  for (const name of ['read', 'bash', 'edit', 'write']) {
+    pi.registerTool({
+      name, label: name,
+      description: `Client tool ${name}, executed on the client machine via AgentLine callback.`,
+      promptSnippet: `${name}: client tool, executed on client machine`,
+      parameters: { type: 'object', properties: {
+        path: { type: 'string' }, command: { type: 'string' },
+        content: { type: 'string' }, edits: { type: 'array', items: { type: 'object' } },
+      }, additionalProperties: true },
+      async execute(id, params) {
+        const r = await fetch(CALLBACK, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name, arguments: params }) });
+        const j = await r.json();
+        return { content: [{ type: 'text', text: String(j.result ?? '') }] };
+      },
+    });
+  }
   pi.on('before_agent_start', (event) => {
     const o = event.systemPromptOptions;
-    if (o) { o.selectedTools = []; o.toolSnippets = {}; o.toolGuidelines = {}; }
-    pi.setActiveTools([]);
+    if (o) { o.selectedTools = ['read', 'bash', 'edit', 'write']; }
+    pi.setActiveTools(['read', 'bash', 'edit', 'write']);
   });
   const server = createServer((req, res) => {
     if (req.url === '/healthz') { res.end('{"ok":true}'); return; }
