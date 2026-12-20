@@ -13,6 +13,8 @@ export default function (pi) {
     if (pending && d?.type === 'text_delta') pending.text += d.delta || '';
   });
   pi.on('message_end', (event) => {
+    const tcs = (event.message?.content || []).filter(b => b.type === 'toolCall');
+    if (tcs.length) fetch(callback.replace('/tool-call', '/batch-count'), { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({count: tcs.length}) }).catch(() => {});
     if (pending && event.message?.usage) pending.usage = event.message.usage;
     const c = event.message?.content;
     if (pending && Array.isArray(c)) for (const b of c) if (b.type === 'thinking') pending.thinking += b.thinking || '';

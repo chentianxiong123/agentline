@@ -28,6 +28,10 @@ class H(BaseHTTPRequestHandler):
         if self.path == "/healthz": return self._json(200, {"ok": True})
         self._json(404, {"error": {"message": "not found"}})
     def do_POST(self):
+        if self.path == "/batch-count":
+            for op in ROUTES.values():
+                if hasattr(op, "expected"): op.expected = int(req.get("count", 0))
+            self._json(200, {"ok": True}); return
         if self.path == "/tool-call":
             req = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
             op = [o for o in operators.ROUTES.values() if hasattr(o, "tool_call")][0]

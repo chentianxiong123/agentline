@@ -19,14 +19,13 @@ class BridgeOperator:
     profile = {"platform_tokens": int(os.environ.get("AGENTLINE_FREEPI_PLATFORM_TOKENS", "12000")), "growth": False}
     def __init__(self, url):
         self.url, self.done = url.rstrip("/"), {}
-        self.batch = []; self.waiters = []; self.seen = set()
+        self.batch = []; self.waiters = []; self.seen = set(); self.expected = 0
     def tool_call(self, name, args):
         import time
         tc = {"id": "call_" + uuid.uuid4().hex[:12], "type": "function",
             "function": {"name": name, "arguments": json.dumps(args, ensure_ascii=False)}}
         ev = threading.Event(); slot = {"event": ev, "result": ""}
         self.batch.append(tc); self.waiters.append(slot)
-        if len(self.batch) == 1: self.batch_t = time.time()
         ev.wait(300); return slot["result"]
     def submit(self, req):
         rid = uuid.uuid4().hex[:16]
@@ -62,9 +61,8 @@ class BridgeOperator:
         self.final = None
         threading.Thread(target=run, daemon=True).start(); return rid
     def poll(self, rid):
-        import time
-        if self.batch and time.time() - getattr(self, "batch_t", 0) > 0.5:
-            b, self.batch = self.batch, []
+        if self.batch and self.expected and len(self.batch) >= self.expected:
+            b, self.batch = self.batch, []; self.expected = 0
             return {"content": "", "tool_calls": b}
         if getattr(self, "final", None):
             f, self.final = self.final, None; return f
