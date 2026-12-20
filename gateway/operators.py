@@ -19,19 +19,23 @@ class BridgeOperator:
     profile = {"platform_tokens": int(os.environ.get("AGENTLINE_FREEPI_PLATFORM_TOKENS", "12000")), "growth": False}
     def __init__(self, url):
         self.url, self.done = url.rstrip("/"), {}
-        self.pending_tool = None; self.tool_event = threading.Event(); self.tool_result = ""
+        self.batch = []; self.waiters = []
     def tool_call(self, name, args):
-        self.pending_tool = {"id": "call_" + uuid.uuid4().hex[:12], "type": "function",
+        import time
+        tc = {"id": "call_" + uuid.uuid4().hex[:12], "type": "function",
             "function": {"name": name, "arguments": json.dumps(args, ensure_ascii=False)}}
-        self.tool_event.clear(); self.tool_event.wait(300)
-        return self.tool_result
+        ev = threading.Event(); slot = {"event": ev, "result": ""}
+        self.batch.append(tc); self.waiters.append(slot)
+        if len(self.batch) == 1: self.batch_t = time.time()
+        ev.wait(300); return slot["result"]
     def submit(self, req):
         rid = uuid.uuid4().hex[:16]
         msgs = req.get("messages", [])
         if msgs and msgs[-1].get("role") == "tool":
-            self.tool_result = str(msgs[-1].get("content", ""))
-            self.pending_tool = None; self.tool_event.set()
-            self.done[rid] = None  # wait final from running thread via self.final
+            results = [str(m.get("content", "")) for m in msgs if m.get("role") == "tool"]
+            for slot, r in zip(self.waiters, results[-len(self.waiters):] if self.waiters else []):
+                slot["result"] = r; slot["event"].set()
+            self.waiters = []
             return rid
         prompt = "\n".join(str(m.get("content", "")) for m in msgs if m.get("role") == "user")
         def run():
@@ -51,10 +55,10 @@ class BridgeOperator:
         self.final = None
         threading.Thread(target=run, daemon=True).start(); return rid
     def poll(self, rid):
-        if self.pending_tool:
-            tc, self.pending_tool = self.pending_tool, None
-            # keep a copy so tool result submit knows; delivery once
-            return {"content": "", "tool_calls": [tc]}
+        import time
+        if self.batch and time.time() - getattr(self, "batch_t", 0) > 0.5:
+            b, self.batch = self.batch, []
+            return {"content": "", "tool_calls": b}
         if getattr(self, "final", None):
             f, self.final = self.final, None; return f
         return None
