@@ -1,0 +1,11 @@
+import {test} from 'node:test';import assert from 'node:assert';
+import {SessionPool} from '../src/pool.ts';
+test('多session隔离',()=>{const p=new SessionPool();
+  const a=p.submit([{role:'user',content:'a1'}]);
+  const b=p.submit([{role:'user',content:'b1'}]);
+  assert.notEqual(a.sessionId,b.sessionId);
+  assert.equal(p.stats().sessions,2);});
+test('同session增量',()=>{const p=new SessionPool();
+  p.submit([{role:'user',content:'a'}]);
+  const r=p.submit([{role:'user',content:'a'},{role:'user',content:'b'}]);
+  assert.equal(r.fresh.length,1);});
