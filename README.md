@@ -11,10 +11,10 @@ agent 用自己的正常通道工作，不碰任何上游凭证，区别于 CPA/
 ## 架构
 
 ```
-pi 客户端 ──OpenAI 协议──▶ new-api ──▶ 网关 gateway/server.py (VM:8317)
+pi 客户端 ──OpenAI 协议──▶ new-api ──▶ 网关 gateway-ts/src/server.ts (VM:8317)
                                           │ 写 queue/<id>.req.json，HTTP 挂起
-常驻接线员 wait_req.py 死循环守队列 ◀────┘ 只递新增消息（哈希去重）
-接线员作答 / 回调客户端工具 ──agent_answer.py 写 resp──▶ 网关 SSE/JSON 返回
+常驻接线员 wait-req.ts 死循环守队列 ◀────┘ 只递新增消息（哈希去重）
+接线员作答 / 回调客户端工具 ──agent-answer.ts 写 resp──▶ 网关 SSE/JSON 返回
 ```
 
 - 网关：纯标准库 Python，`/v1/models`、`/v1/chat/completions`、`/healthz`，

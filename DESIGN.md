@@ -16,7 +16,7 @@ CPA/CLIProxyAPI 式凭证代理。
 ## 架构
 
 ```
-客户端 ──POST /v1/chat/completions──▶ 网关 gateway/server.py (VM:8317)
+客户端 ──POST /v1/chat/completions──▶ 网关 gateway-ts/src/server.ts (VM:8317)
                                         │ 写 queue/<id>.req.json，HTTP 挂起
 钩子脚本轮询队列 ──发现未答请求──▶ wake 叫醒 agent
 agent 读请求、处理 ──写 queue/<id>.resp.json──▶ 网关包装标准响应返回
