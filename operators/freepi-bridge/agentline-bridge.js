@@ -21,14 +21,14 @@ export default function (pi) {
     if (pending) { pending.resolve(pending); pending = null; }
     busy = false; pump();
   });
-  for (const name of ['read', 'bash', 'edit', 'write']) {
+  for (const name of ['read', 'bash', 'edit', 'write', 'codemode']) {
     pi.registerTool({
       name, label: name,
       description: `Client tool ${name}, executed on the client machine via AgentLine callback.`,
       promptSnippet: `${name}: client tool, executed on client machine`,
       parameters: { type: 'object', properties: {
         path: { type: 'string' }, command: { type: 'string' },
-        content: { type: 'string' }, edits: { type: 'array', items: { type: 'object' } },
+        content: { type: 'string' }, code: { type: 'string' }, edits: { type: 'array', items: { type: 'object' } },
       }, additionalProperties: true },
       async execute(id, params) {
         const r = await fetch(CALLBACK, { method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -40,8 +40,8 @@ export default function (pi) {
   }
   pi.on('before_agent_start', (event) => {
     const o = event.systemPromptOptions;
-    if (o) { o.selectedTools = ['read', 'bash', 'edit', 'write']; o.skills = []; o.contextFiles = []; }
-    pi.setActiveTools(['read', 'bash', 'edit', 'write']);
+    if (o) { o.selectedTools = ['read', 'bash', 'edit', 'write', 'codemode']; o.skills = []; o.contextFiles = []; }
+    pi.setActiveTools(['read', 'bash', 'edit', 'write', 'codemode']);
   });
   const server = createServer((req, res) => {
     if (req.url === '/healthz') { res.end('{"ok":true}'); return; }
