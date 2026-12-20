@@ -37,7 +37,8 @@ class BridgeOperator:
                 slot["result"] = r; slot["event"].set()
             self.waiters = []
             return rid
-        prompt = "\n".join(str(m.get("content", "")) for m in msgs if m.get("role") == "user")
+        users = [str(m.get("content", "")) for m in msgs if m.get("role") == "user"]
+        prompt = users[-1] if users else ""
         def run():
             try:
                 r = urllib.request.Request(self.url + "/prompt", data=json.dumps({"prompt": prompt}).encode(),
