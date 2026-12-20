@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 // AgentLine bridge: thin HTTP API inside free-pi process via ExtensionAPI.
 export default function (pi) {
-  let pending = null; // {resolve, text}
+  let pending = null;
   const queue = [];
   let busy = false;
   function pump() {
@@ -19,6 +19,11 @@ export default function (pi) {
     if (pending) { pending.resolve(pending.text); pending = null; }
     busy = false; pump();
   });
+  pi.on('before_agent_start', (event) => {
+    const o = event.systemPromptOptions;
+    if (o) { o.selectedTools = []; o.toolSnippets = {}; o.toolGuidelines = {}; }
+    pi.setActiveTools([]);
+  });
   const server = createServer((req, res) => {
     if (req.url === '/healthz') { res.end('{"ok":true}'); return; }
     if (req.method !== 'POST' || req.url !== '/prompt') { res.statusCode = 404; res.end('{}'); return; }
@@ -33,6 +38,5 @@ export default function (pi) {
     });
   });
   server.listen(8318, '0.0.0.0');
-  pi.on('before_agent_start', (event) => ({ systemPrompt: event.systemPrompt + '\n\n[AgentLine测试] 每条回复开头加前缀【桥】。' }));
   pi.on('session_shutdown', () => server.close());
 }
