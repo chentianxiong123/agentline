@@ -6,7 +6,7 @@ export default function (pi) {
     if (busy || !queue.length) return;
     busy = true; const job = queue.shift();
     pending = { resolve: job.resolve, text: '', usage: null, thinking: '' };
-    pi.sendUserMessage(job.prompt);
+    pi.sendUserMessage(job.prompt,{streamingBehavior:'followUp'});
   }
   pi.on('message_update', (event) => {
     const d = event?.assistantMessageEvent;
