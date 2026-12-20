@@ -18,7 +18,7 @@ const w=this.waiters.splice(0); const tail=results.slice(-w.length);
 w.forEach((s,i)=>s.resolve(tail[i]||'')); return rid}
 const fresh:string[]=[];
 for(const m of msgs){const h=crypto.createHash('md5').update(String(m.role)+String(m.content||'')).digest('hex');
-if(this.seen.has(h))continue; this.seen.add(h); if(m.role==='user')fresh.push(String(m.content||''))}
+if(this.seen.has(h))continue; this.seen.add(h); if(m.role==='user'){const c=m.content; fresh.push(Array.isArray(c)?c.map((x:any)=>String(x?.text||'')).join('\n'):String(c||''))}}
 const prompt=fresh.length?fresh.join('\n'):String(msgs[msgs.length-1]?.content||'');
 fetch(this.url+'/prompt',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt})})
 .then(r=>r.json()).then((j:Record<string,unknown>)=>{
