@@ -45,11 +45,11 @@ pi 客户端 ──OpenAI 协议──▶ new-api ──▶ 网关 gateway/serve
 ## 运行
 
 ```bash
-python3 gateway/server.py          # 监听 0.0.0.0:8317
-python3 gateway/wait_req.py        # 接线员侧守队列
-python3 gateway/agent_answer.py answer <id> <回复>
-python3 gateway/agent_answer.py toolcall <id> <工具名> '<json参数>'
-echo '[{...},{...}]' | python3 gateway/agent_answer.py toolcalls <id>
+node gateway-ts/src/server.ts     # 监听 0.0.0.0:8317
+node gateway-ts/src/wait-req.ts   # 接线员侧守队列
+node gateway-ts/src/agent-answer.ts answer <id> <回复>
+node gateway-ts/src/agent-answer.ts toolcall <id> <工具名> '<json参数>'
+echo '[{...},{...}]' | node gateway-ts/src/agent-answer.ts toolcalls <id>
 ```
 
 环境变量：`AGENTLINE_TOKEN`、`AGENTLINE_PORT`、`AGENTLINE_QUEUE`、
