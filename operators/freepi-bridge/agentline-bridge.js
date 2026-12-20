@@ -8,6 +8,11 @@ export default function (pi) {
     pending = { resolve: job.resolve, text: '', usage: null, thinking: '' };
     pi.sendUserMessage(job.prompt,{streamingBehavior:'followUp'});
   }
+  pi.registerCommand('agentline-session', { description: 'switch session', handler: async (args, ctx) => {
+    const target = String(args || '').trim();
+    if (target === 'new') await ctx.newSession({});
+    else if (target) await ctx.switchSession(target, {});
+  }});
   pi.on('message_update', (event) => {
     const d = event?.assistantMessageEvent;
     if (pending && d?.type === 'text_delta') pending.text += d.delta || '';
