@@ -58,16 +58,7 @@ class BridgeOperator:
         if getattr(self, "final", None):
             f, self.final = self.final, None; return f
         return None
-    def partial(self, rid):
-        import time
-        now = time.time()
-        if now - getattr(self, "_pt", 0) < 0.5: return getattr(self, "_pv", "")
-        self._pt = now
-        try:
-            j = json.loads(urllib.request.build_opener(urllib.request.ProxyHandler({})).open(self.url + "/partial", timeout=2).read())
-            self._pv = j.get("text", "")
-        except Exception: self._pv = getattr(self, "_pv", "")
-        return self._pv
+    def partial(self, rid): return ""
 ROUTES = {os.environ.get("AGENTLINE_MODEL", "agentline-1"): QueueOperator()}
 if os.environ.get("AGENTLINE_FREEPI_URL"):
     ROUTES[os.environ.get("AGENTLINE_FREEPI_MODEL", "freepi")] = BridgeOperator(os.environ["AGENTLINE_FREEPI_URL"])

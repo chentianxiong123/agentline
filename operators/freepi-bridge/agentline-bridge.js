@@ -45,7 +45,6 @@ export default function (pi) {
   });
   const server = createServer((req, res) => {
     if (req.url === '/healthz') { res.end('{"ok":true}'); return; }
-    if (req.url === '/partial') { res.end(JSON.stringify({ text: pending?.text || '' })); return; }
     if (req.method !== 'POST' || req.url !== '/prompt') { res.statusCode = 404; res.end('{}'); return; }
     let body = '';
     req.on('data', (c) => body += c);

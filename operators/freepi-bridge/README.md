@@ -20,3 +20,8 @@ before_agent_start 钩子可替换/追加 systemPrompt、setActiveTools
 
 ## 性能
 进程常驻 RSS 约 130MB,两轮对话 +6MB;插件额外几 MB,空闲零 CPU。
+
+
+## 流式说明
+
+放弃流式增量：pi ExtensionAPI 的 message_update 只在进程内有增量事件，没有官方渠道把增量推到进程外；桥要做流式只能网关轮询 /partial 端点，0.5 秒一次 HTTP 轮询有性能损耗且不是官方渠道，故放弃。当前整段返回，SSE 只发一个内容 chunk。
