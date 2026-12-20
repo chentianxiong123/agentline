@@ -19,7 +19,7 @@ class BridgeOperator:
     profile = {"platform_tokens": int(os.environ.get("AGENTLINE_FREEPI_PLATFORM_TOKENS", "12000")), "growth": False}
     def __init__(self, url):
         self.url, self.done = url.rstrip("/"), {}
-        self.batch = []; self.waiters = []
+        self.batch = []; self.waiters = []; self.seen = set()
     def tool_call(self, name, args):
         import time
         tc = {"id": "call_" + uuid.uuid4().hex[:12], "type": "function",
@@ -37,8 +37,14 @@ class BridgeOperator:
                 slot["result"] = r; slot["event"].set()
             self.waiters = []
             return rid
-        users = [str(m.get("content", "")) for m in msgs if m.get("role") == "user"]
-        prompt = users[-1] if users else ""
+        import hashlib
+        new_users = []
+        for m in msgs:
+            h = hashlib.md5((str(m.get("role")) + str(m.get("content", ""))).encode()).hexdigest()
+            if h in self.seen: continue
+            self.seen.add(h)
+            if m.get("role") == "user": new_users.append(str(m.get("content", "")))
+        prompt = "\n".join(new_users) if new_users else (str(msgs[-1].get("content", "")) if msgs else "")
         def run():
             try:
                 r = urllib.request.Request(self.url + "/prompt", data=json.dumps({"prompt": prompt}).encode(),
