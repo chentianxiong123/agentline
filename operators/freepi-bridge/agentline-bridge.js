@@ -59,7 +59,7 @@ export default function (pi) {
       let prompt = '';
       try { prompt = JSON.parse(body).prompt || ''; } catch {}
       if (!prompt) { res.statusCode = 400; res.end('{"error":"prompt required"}'); return; }
-      new Promise((resolve) => { queue.push({ prompt, resolve }); pump(); })
+      new Promise((resolve) => { queue.push({ prompt, tools: body.tools, resolve }); pump(); })
         .then((p) => { res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify({ text: p.text, usage: p.usage, thinking: p.thinking })); });
     });
   });
