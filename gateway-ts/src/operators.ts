@@ -10,23 +10,23 @@ partial(rid:string){try{return fs.readFileSync(transport.partialPath(rid),'utf8'
 type Slot={resolve:(s:string)=>void};
 export class BridgeOperator implements Operator{guard=false;
 profile={platform_tokens:+(process.env.AGENTLINE_FREEPI_PLATFORM_TOKENS||12000),growth:false};
-url:string;done=new Map<string,Resp>();sessions=new SessionStore();batch:unknown[]=[];waiters:Slot[]=[];batchT=0;expected=0;
+url:string;done=new Map<string,Resp>();sessions=new SessionStore();batch:unknown[]=[];waiters:Slot[]=[];alias=new Map<string,string>();pendingRid='';batchT=0;expected=0;
 constructor(url:string){this.url=url.replace(/\/$/,'')}
 submit(req:Req){const rid=crypto.randomUUID().replace(/-/g,'').slice(0,16);const msgs=req.messages||[];
 if(msgs.length&&msgs[msgs.length-1].role==='tool'){
 const results=msgs.filter(m=>m.role==='tool').map(m=>String(m.content||''));
 const w=this.waiters.splice(0); const tail=results.slice(-w.length);
-w.forEach((s,i)=>s.resolve(tail[i]||'')); return rid}
+w.forEach((s,i)=>s.resolve(tail[i]||'')); if(this.pendingRid)this.alias.set(this.pendingRid,rid); return rid}
 const sid=this.sessions.resolve(msgs); const fresh=this.sessions.fresh(sid,msgs).filter(m=>m.role==='user'||m.role==='system').map(m=>Array.isArray(m.content)?(m.content as any[]).map((x:any)=>String(x?.text||'')).join('\n'):String(m.content||''));
 const last=msgs[msgs.length-1]?.content; const prompt=fresh.length?fresh.join('\n'):(Array.isArray(last)?last.map((x:any)=>String(x?.text||'')).join('\n'):String(last||''));
-fetch(this.url+'/prompt',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt,tools:req.tools,sessionId:this.sessions.resolve(msgs)})})
+this.pendingRid=rid; fetch(this.url+'/prompt',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt,tools:req.tools,sessionId:this.sessions.resolve(msgs)})})
 .then(async r=>{if(!r.ok)throw new Error('bridge_http_'+r.status+': '+(await r.text()));return r.json()}).then((j:Record<string,unknown>)=>{
 const resp:Resp={content:String(j.text||'')};
 const us=j.usage as Record<string,number>|undefined;
 if(us){const pt=(us.input||0)+(us.cacheRead||0)+(us.cacheWrite||0);
 resp.usage={prompt_tokens:pt,completion_tokens:us.output||0,total_tokens:pt+(us.output||0),prompt_tokens_details:{cached_tokens:us.cacheRead||0}}}
 if(j.thinking)resp.reasoning_content=String(j.thinking);
-this.done.set(rid,resp)}).catch(e=>{console.error('bridge error',e);this.done.set(rid,{content:'',error:{message:String(e),code:'bridge_error'}})});
+this.done.set(this.alias.get(rid)||rid,resp)}).catch(e=>{console.error('bridge error',e);this.done.set(this.alias.get(rid)||rid,{content:'',error:{message:String(e),code:'bridge_error'}})});
 return rid}
 poll(rid:string){if(this.batch.length&&(this.expected>0&&this.batch.length>=this.expected||Date.now()-this.batchT>500)){
 const b=this.batch.splice(0);this.expected=0;return{content:'',tool_calls:b}}
