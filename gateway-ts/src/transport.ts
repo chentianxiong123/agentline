@@ -1,7 +1,7 @@
 import fs from 'node:fs'; import path from 'node:path'; import crypto from 'node:crypto'; import {QUEUE,type Req} from './config.ts';
 fs.mkdirSync(QUEUE,{recursive:true});
 export function submit(req:Req){const rid=crypto.randomUUID().replace(/-/g,'').slice(0,16);
-fs.writeFileSync(path.join(QUEUE,rid+'.req.json'),JSON.stringify({id:rid,ts:Date.now()/1000,request:req}));return rid}
+const sid=(req as any).sessionId||'default';fs.mkdirSync(path.join(QUEUE,sid),{recursive:true});fs.writeFileSync(path.join(QUEUE,rid+'.req.json'),JSON.stringify({id:rid,sessionId:sid,ts:Date.now()/1000,request:req}));return rid}
 export const respPath=(rid:string)=>path.join(QUEUE,rid+'.resp.json');
 export const partialPath=(rid:string)=>path.join(QUEUE,rid+'.partial.txt');
 export function cleanupOld(maxAge=3600){for(const n of fs.readdirSync(QUEUE)){if(!n.endsWith('.req.json'))continue;
