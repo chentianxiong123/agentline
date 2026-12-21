@@ -1,6 +1,6 @@
 # AgentLine
 
-私人项目，不分发。让 agent 经标准 OpenAI chat 协议“接电话”：客户端发
+私人项目，不分发。下游客户端限定 pi（pi coding-agent），非 pi 客户端不在支持范围。让 agent 经标准 OpenAI chat 协议“接电话”：客户端发
 `POST /v1/chat/completions`，常驻接线员 agent 处理后按 OpenAI 协议回复。
 agent 用自己的正常通道工作，不碰任何上游凭证，区别于 CPA/CLIProxyAPI
 式凭证代理。
