@@ -22,6 +22,7 @@ return json(res,200,{ok:true})}
 if(req.method!=='POST'||!(p==='/v1/chat/completions'||p==='/chat/completions'))return json(res,404,{error:{message:'not found'}});
 if(!auth(req))return json(res,401,{error:{message:'unauthorized'}});
 const r=await body(req) as Req; extractImages(r); transport.cleanupOld();
+const upstream=process.env.AGENTLINE_UPSTREAM;if(upstream){const resp=await fetch(upstream+"/v1/chat/completions",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(r)});return json(res,resp.status,await resp.json());}
 const op=operators.route(r.model);
 if(op.guard&&!guardCheck(r.messages||[]))return json(res,409,{error:{message:'cache miss: unknown session rejected',type:'cache_miss',code:'session_not_cached'}});
 const rid=op.submit(r); const t0=Date.now();
