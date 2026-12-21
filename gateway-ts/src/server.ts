@@ -1,7 +1,7 @@
 import http from 'node:http';
 import {QUEUE,TOKEN,PORT,TIMEOUT,type Req} from './config.ts'; import {log} from './log.ts';
 import {extractImages} from './media.ts'; import {check as guardCheck} from './guard.ts';
-import * as transport from './transport.ts'; import * as protocol from './protocol.ts'; import * as operators from './operators.ts'; import {SessionStore} from './session.ts'; const localSessions=new SessionStore();
+import * as transport from './transport.ts'; import * as protocol from './protocol.ts'; import * as operators from './operators.ts'; import {SessionStore} from './session.ts'; import {MotherOperator} from './mother.ts'; const localSessions=new SessionStore(); const mother=new MotherOperator();
 const sleep=(ms:number)=>new Promise(r=>setTimeout(r,ms));
 function json(res:http.ServerResponse,code:number,obj:unknown){const b=JSON.stringify(obj);
 res.writeHead(code,{'Content-Type':'application/json','Content-Length':Buffer.byteLength(b)});res.end(b)}
@@ -22,7 +22,7 @@ return json(res,200,{ok:true})}
 if(req.method!=='POST'||!(p==='/v1/chat/completions'||p==='/chat/completions'))return json(res,404,{error:{message:'not found'}});
 if(!auth(req))return json(res,401,{error:{message:'unauthorized'}});
 const r=await body(req) as Req; extractImages(r); transport.cleanupOld();
-const upstream=process.env.AGENTLINE_UPSTREAM;if(upstream){const resp=await fetch(upstream+"/v1/chat/completions",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({...r,messages:(()=>{const ms=r.messages||[];if(ms[0]?.role==='system'&&String(ms[0].content||'').includes('context summarization assistant')){log('summarization-req',{total:ms.length});return ms;}const sid=localSessions.resolve(ms);const f=localSessions.fresh(sid,ms);log("local-inc",{sid,total:ms.length,fresh:f.length});return f.length?f:ms.slice(-1)})()})});res.writeHead(resp.status,{"Content-Type":resp.headers.get("content-type")||"application/json"});if(resp.body){for await(const c of resp.body)res.write(c);}return res.end();}
+const upstream=process.env.AGENTLINE_UPSTREAM;if(upstream){const resp=await fetch(upstream+"/v1/chat/completions",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({...r,messages:(()=>{const ms=r.messages||[];if(ms[0]?.role==='system'&&String(ms[0].content||'').includes('context summarization assistant')){log('summarization-req',{total:ms.length});return ms;}const sid=req.headers['x-session-id']||req.headers.session_id||localSessions.resolve(ms);mother.ensure(String(sid));const f=localSessions.fresh(String(sid),ms);log("local-inc",{sid,total:ms.length,fresh:f.length});return f.length?f:ms.slice(-1)})()})});res.writeHead(resp.status,{"Content-Type":resp.headers.get("content-type")||"application/json"});if(resp.body){for await(const c of resp.body)res.write(c);}return res.end();}
 const op=operators.route(r.model);
 if(op.guard&&!guardCheck(r.messages||[]))return json(res,409,{error:{message:'cache miss: unknown session rejected',type:'cache_miss',code:'session_not_cached'}});
 const rid=op.submit(r); const t0=Date.now();
