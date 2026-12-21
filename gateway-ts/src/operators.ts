@@ -21,7 +21,7 @@ const fresh:string[]=[];
 for(const m of msgs){const h=crypto.createHash('md5').update(String(m.role)+JSON.stringify(m.content||'')).digest('hex');
 if(this.seen.has(h))continue; this.seen.add(h); if(m.role==='user'||m.role==='system'){const c=m.content; fresh.push(Array.isArray(c)?c.map((x:any)=>String(x?.text||'')).join('\n'):String(c||''))}}
 const last=msgs[msgs.length-1]?.content; const prompt=fresh.length?fresh.join('\n'):(Array.isArray(last)?last.map((x:any)=>String(x?.text||'')).join('\n'):String(last||''));
-fetch(this.url+'/prompt',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt})})
+fetch(this.url+'/prompt',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt,tools:req.tools,sessionId:this.sessions.resolve(msgs)})})
 .then(async r=>{if(!r.ok)throw new Error('bridge_http_'+r.status+': '+(await r.text()));return r.json()}).then((j:Record<string,unknown>)=>{
 const resp:Resp={content:String(j.text||'')};
 const us=j.usage as Record<string,number>|undefined;
