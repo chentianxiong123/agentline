@@ -30,7 +30,7 @@ this.done.set(rid,resp)}).catch(e=>{console.error('bridge error',e);this.done.se
 return rid}
 poll(rid:string){if(this.batch.length&&(this.expected>0&&this.batch.length>=this.expected||Date.now()-this.batchT>500)){
 const b=this.batch.splice(0);this.expected=0;return{content:'',tool_calls:b}}
-const e=this.done.entries().next(); if(!e.done){this.done.delete(e.value[0]);return e.value[1]} return null}
+const v=this.done.get(rid); if(v){this.done.delete(rid);return v} const e=this.done.entries().next(); if(!e.done&&rid==='x'){this.done.delete(e.value[0]);return e.value[1]} return null}
 partial(){return ''}
 toolCall(name:string,args:unknown){return new Promise<string>((resolve,reject)=>{
 const tc={id:'call_'+crypto.randomUUID().replace(/-/g,'').slice(0,12),type:'function',function:{name,arguments:JSON.stringify(args)}};
