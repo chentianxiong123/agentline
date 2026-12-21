@@ -6,8 +6,8 @@ export class SessionStore{
   sessions=new Map<string,{seen:Map<string,number>}>();
   resolve(msgs:Msg[]):string{
     const fp=fingerprint(msgs);
-    for(const [id,s] of this.sessions){const hits=msgs.filter(m=>s.seen.has(msgHash(m))).length;
-      if(hits>=3||(hits>0&&hits/msgs.length>=0.5))return id;}
+    for(const [id,s] of this.sessions){const hits=msgs.filter(m=>m.role!=='system'&&s.seen.has(msgHash(m))).length;
+      if(hits>=1)return id;}
     if(!this.sessions.has(fp))this.sessions.set(fp,{seen:new Map()});
     return fp;}
   fresh(id:string,msgs:Msg[]):Msg[]{const s=this.sessions.get(id)!;const now=Date.now();
