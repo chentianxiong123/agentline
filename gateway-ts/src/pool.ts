@@ -2,8 +2,8 @@ import {SessionStore,type Msg} from './session.ts';
 export class SessionPool{
   store=new SessionStore();
   slots=new Map<string,{queue:Msg[][];busy:boolean}>();
-  submit(msgs:Msg[]):{sessionId:string;fresh:Msg[]}{
-    const sessionId=this.store.resolve(msgs);
+  submit(msgs:Msg[],headerSessionId?:string):{sessionId:string;fresh:Msg[]}{
+    const sessionId=headerSessionId?this.store.ensure(headerSessionId):this.store.resolve(msgs);
     const fresh=this.store.fresh(sessionId,msgs);
     if(!this.slots.has(sessionId))this.slots.set(sessionId,{queue:[],busy:false});
     this.slots.get(sessionId)!.queue.push(fresh);

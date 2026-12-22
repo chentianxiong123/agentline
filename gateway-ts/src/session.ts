@@ -2,6 +2,14 @@ import crypto from 'node:crypto'; import fs from 'node:fs'; import path from 'no
 export type Msg={role:string;content?:unknown};
 export const msgHash=(m:Msg)=>crypto.createHash('md5').update(m.role+JSON.stringify(m.content||'')).digest('hex');
 export const fingerprint=(msgs:Msg[])=>crypto.createHash('md5').update(msgs.slice(0,3).map(msgHash).join(',')).digest('hex').slice(0,16);
+// 会话绑定只认 x-session-id:仅 pi 的 sessionAffinityFormat=openrouter 会发这个头
+// (openai 格式发 session_id/x-session-affinity,auto 对自建 baseURL 不发,均不适配,见 docs/DUAL-GATEWAY.md)。
+// 返回 undefined=没带头(调用方走指纹回退并告警);带了但非法直接抛错,不静默吞。
+export function sessionIdFromHeaders(headers:Record<string,string|string[]|undefined>):string|undefined{
+  const raw=headers['x-session-id']; if(raw===undefined)return undefined;
+  const id=Array.isArray(raw)?raw[0]:raw;
+  if(!/^[A-Za-z0-9._-]{1,128}$/.test(id))throw new Error('invalid x-session-id header: '+JSON.stringify(id));
+  return id;}
 export class SessionStore{
   sessions=new Map<string,{seen:Map<string,number>}>(); file=process.env.AGENTLINE_SEEN_FILE||'';
   constructor(){ if(this.file){ try{ const d=JSON.parse(fs.readFileSync(this.file,'utf8')); for(const [id,arr] of Object.entries(d)) this.sessions.set(id,{seen:new Map(arr as [string,number][])}); }catch(e){ if((e as NodeJS.ErrnoException).code!=='ENOENT') throw e; } } }
@@ -12,7 +20,8 @@ export class SessionStore{
       if(hits>=1)return id;}
     if(!this.sessions.has(fp))this.sessions.set(fp,{seen:new Map()});
     return fp;}
-  fresh(id:string,msgs:Msg[]):Msg[]{const s=this.sessions.get(id)!;const now=Date.now();
+  ensure(id:string){if(!this.sessions.has(id))this.sessions.set(id,{seen:new Map()});return id;}
+  fresh(id:string,msgs:Msg[]):Msg[]{this.ensure(id);const s=this.sessions.get(id)!;const now=Date.now();
     for(const [h,t] of s.seen)if(now-t>7*864e5)s.seen.delete(h);
     const out:Msg[]=[];
     for(const m of msgs){const h=msgHash(m);if(!s.seen.has(h))out.push(m);s.seen.set(h,now);}

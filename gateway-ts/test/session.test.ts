@@ -1,5 +1,9 @@
 import {test} from 'node:test';import assert from 'node:assert';
-import {SessionStore,fingerprint} from '../src/session.ts';
+import {SessionStore,fingerprint,sessionIdFromHeaders} from '../src/session.ts';
 test('无id新建,同历史同id',()=>{const s=new SessionStore();const m=[{role:'user',content:'hi'}];assert.equal(s.resolve(m),s.resolve(m));});
 test('增量只发新消息',()=>{const s=new SessionStore();const m=[{role:'user',content:'a'}];const id=s.resolve(m);assert.equal(s.fresh(id,m).length,1);assert.equal(s.fresh(id,[...m,{role:'user',content:'b'}]).length,1);});
 test('不同会话不同id',()=>{const s=new SessionStore();assert.notEqual(s.resolve([{role:'user',content:'x'}]),s.resolve([{role:'user',content:'y'}]));});
+test('x-session-id 是唯一绑定来源',()=>{assert.equal(sessionIdFromHeaders({'x-session-id':'abc-123'}),'abc-123');});
+test('没带头返回undefined走回退',()=>{assert.equal(sessionIdFromHeaders({}),undefined);assert.equal(sessionIdFromHeaders({session_id:'x','x-session-affinity':'y'}),undefined);});
+test('非法x-session-id抛错不静默',()=>{assert.throws(()=>sessionIdFromHeaders({'x-session-id':'../etc'}),/invalid x-session-id/);assert.throws(()=>sessionIdFromHeaders({'x-session-id':''}),/invalid x-session-id/);});
+test('header新sid fresh不崩且按sid分片seen',()=>{const s=new SessionStore();const m=[{role:'user',content:'a'}];assert.equal(s.fresh('new-sid',m).length,1);assert.equal(s.fresh('new-sid',m).length,0);assert.equal(s.fresh('other-sid',m).length,1);});

@@ -1,4 +1,7 @@
 // 接线员等待脚本:轮询 queue,claim 请求,seen 哈希增量打印新消息与工具差异。
+// 用法: node wait-req.ts [--session=<sessionId>] [--timeout=<秒>]
+//   --session 只 claim 该 sessionId 的请求(也可用 AGENTLINE_SESSION),不传则全收(旧行为)。
+//   --timeout 默认 0=无限阻塞(也可用 AGENTLINE_WAIT_TIMEOUT),>0 时超时打印 TIMEOUT 退出。
 import { existsSync, readFileSync, writeFileSync, appendFileSync, readdirSync, openSync, closeSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -13,17 +16,24 @@ const textOf = (c: any): string => Array.isArray(c)
   : String(c ?? '');
 const sortKeys = (o: any): any => Array.isArray(o) ? o.map(sortKeys)
   : o && typeof o === 'object' ? Object.fromEntries(Object.keys(o).sort().map(k => [k, sortKeys(o[k])])) : o;
-const deadline = Date.now() + 600_000;
+const argv = process.argv.slice(2);
+const argOf = (name: string) => argv.find(a => a.startsWith(`--${name}=`))?.slice(name.length + 3);
+const SESSION = argOf('session') ?? process.env.AGENTLINE_SESSION ?? '';
+const TIMEOUT_S = Number(argOf('timeout') ?? process.env.AGENTLINE_WAIT_TIMEOUT ?? 0);
+if (!Number.isFinite(TIMEOUT_S) || TIMEOUT_S < 0) throw new Error(`invalid --timeout=${argOf('timeout')}`);
+const deadline = TIMEOUT_S > 0 ? Date.now() + TIMEOUT_S * 1000 : Infinity;
 while (Date.now() < deadline) {
   let files: string[] = [];
   try { files = readdirSync(Q).filter(f => f.endsWith('.req.json')).sort(); } catch {}
   for (const f of files) {
     const rid = f.slice(0, -9);
     if (existsSync(join(Q, `${rid}.resp.json`))) continue;
-    const d = JSON.parse(readFileSync(join(Q, f), 'utf8'));
+    let d: any;
+    try { d = JSON.parse(readFileSync(join(Q, f), 'utf8')); } catch { continue; }
+    if (SESSION && d.sessionId !== SESSION) continue;
     const msgs = d.request?.messages ?? [];
     try { closeSync(openSync(join(Q, `${rid}.claim`), 'wx')); } catch { continue; }
-    console.log('ID', rid);
+    console.log('ID', rid, 'SESSION', d.sessionId ?? '(none)');
     const tools = d.request?.tools ?? [];
     const tf = join(HOME, 'tools.seen.json');
     const seenT: Record<string, string> = existsSync(tf) ? JSON.parse(readFileSync(tf, 'utf8')) : {};

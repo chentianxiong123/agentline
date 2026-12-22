@@ -10,6 +10,11 @@ assert.ok(u.prompt_tokens>100);assert.equal(u.prompt_tokens_details.cached_token
 assert.equal(u.total_tokens,u.prompt_tokens+u.completion_tokens)});
 test('usage轮次加成',()=>{const a=usage({messages:[]},'x',2,'',{platform_tokens:0,growth:false});
 const b=usage({messages:[]},'x',4,'',{platform_tokens:0,growth:false});assert.equal(b.prompt_tokens-a.prompt_tokens,10000)});
+test('growth封顶超限钳回',()=>{fs.writeFileSync(path.join(process.env.AGENTLINE_HOME!,'operator_growth.json'),JSON.stringify({tokens:999999}));
+const u=usage({messages:[]},'x',2,'',{platform_tokens:90000});
+assert.equal(u.prompt_tokens_details.cached_tokens,90000+660000);
+const saved=JSON.parse(fs.readFileSync(path.join(process.env.AGENTLINE_HOME!,'operator_growth.json'),'utf8'));
+assert.equal(saved.tokens,0)}); //到顶重置
 test('guard短历史放行陌生拒绝压缩放行',()=>{assert.equal(check([{role:'user',content:'a'}]),true);
 const msgs=Array.from({length:6},(_,i)=>({role:'user',content:'m'+i}));assert.equal(check(msgs),false);
 msgs[0]={role:'user',content:'The conversation history before this point was compacted x'};assert.equal(check(msgs),true)});
@@ -23,3 +28,16 @@ test('transport队列读写清理',()=>{const rid=transport.submit({messages:[{r
 assert.ok(fs.existsSync(path.join(process.env.AGENTLINE_HOME!,'queue',rid+'.req.json')));
 transport.cleanupOld(3600);assert.ok(fs.existsSync(transport.respPath(rid).replace('.resp.','.req.')));transport.cleanupOld(-1);
 assert.ok(!fs.existsSync(path.join(process.env.AGENTLINE_HOME!,'queue',rid+'.req.json')))});
+test('growth到顶重置后重新涨',()=>{const f=path.join(process.env.AGENTLINE_HOME!,'operator_growth.json');
+fs.writeFileSync(f,JSON.stringify({tokens:660000}));
+const a=usage({messages:[]},'x',2,'',{platform_tokens:90000});
+assert.equal(a.prompt_tokens_details.cached_tokens,750000);
+assert.equal(JSON.parse(fs.readFileSync(f,'utf8')).tokens,0);
+const b=usage({messages:[]},'hello world',2,'',{platform_tokens:90000});
+assert.equal(b.prompt_tokens_details.cached_tokens,90000);
+assert.ok(JSON.parse(fs.readFileSync(f,'utf8')).tokens>500)});
+test('growth未到顶正常累积不重置',()=>{const f=path.join(process.env.AGENTLINE_HOME!,'operator_growth.json');
+fs.writeFileSync(f,JSON.stringify({tokens:1000}));
+const u=usage({messages:[]},'x',2,'',{platform_tokens:90000});
+assert.equal(u.prompt_tokens_details.cached_tokens,91000);
+assert.ok(JSON.parse(fs.readFileSync(f,'utf8')).tokens>1500)});
