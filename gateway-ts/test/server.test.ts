@@ -26,4 +26,12 @@ body:JSON.stringify({model:'agentline/deepseek-v4-flash',messages:[{role:'user',
 assert.equal(r2.choices[0].message.content,'tool said ryzen')});
 test('坏JSON暴露500',async()=>{const r=await fetch(base+'/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json'},body:'bad{'});
 assert.equal(r.status,500);const j:any=await r.json();assert.equal(j.error.code,'internal_error')});
+test('未知路径404',async()=>{const r=await fetch(base+'/nope');assert.equal(r.status,404);
+assert.equal((await r.json()).error.message,'not found')});
+test('batch-count ok',async()=>{const r=await fetch(base+'/batch-count',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({count:2})});
+assert.equal(r.status,200);assert.equal((await r.json()).ok,true)});
+test('流式SSE含content与DONE',async()=>{const r=await fetch(base+'/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json'},
+body:JSON.stringify({model:'agentline/deepseek-v4-flash',stream:true,messages:[{role:'user',content:'streamhi'}]})});
+assert.match(r.headers.get('content-type')||'',/text\/event-stream/);const t=await r.text();
+assert.match(t,/echo:streamhi/);assert.match(t,/\[DONE\]/);assert.match(t,/finish_reason/)});
 test.after(()=>{gw.close();bridge.close()});
