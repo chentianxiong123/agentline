@@ -1,6 +1,6 @@
 import test from 'node:test'; import assert from 'node:assert'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import http from 'node:http';
 process.env.AGENTLINE_HOME=fs.mkdtempSync(path.join(os.tmpdir(),'al-'));
-process.env.AGENTLINE_CALLBACK_URL='http://127.0.0.1:8329';
+process.env.AGENTLINE_CALLBACK_URL='http://127.0.0.1:8329';process.env.AGENTLINE_DEVECO_TOKEN='test-token';
 const {DevecoOperator}=await import('../src/operators.ts');
 const sleep=(ms:number)=>new Promise(r=>setTimeout(r,ms));
 async function mockDeveco(opts:{failSession?:boolean,failMsg?:boolean}={}){
