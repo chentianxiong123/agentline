@@ -9,3 +9,5 @@
 环境变量: 8329 网关 AGENTLINE_CALLBACK_URL=http://<本地网关局域网IP>:8329、AGENTLINE_DEVECO_URL=http://<华为机>:8319、AGENTLINE_DEVECO_MODEL=agentline/DeepSeek-V4.1-Flash-1017。server.mjs/plugin.mjs 里的 __TOKEN__ 部署时替换为真实 token,不要提交真实 token。
 
 华为机启动: deveco serve --port=4096 --hostname=127.0.0.1(带 DEVECO_DISABLE_DEFAULT_SKILLS=1 等),node ~/deveco-bridge.mjs,插件放 ~/.config/deveco/plugins/agentline.js。
+
+内存瘦身: config 加 disabled_providers 禁掉除 deveco 外全部 provider(实测 331 个禁 330),/provider 从 9.1MB 降到约 1KB,serve RSS 456MB 降到 308MB;mcp.homegraph.enabled=false;skills 目录移走。
