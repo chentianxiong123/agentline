@@ -5,10 +5,10 @@ async function call(name,args){const r=await fetch(GW+'/tool-call',{method:'POST
 const mk=(description)=>({description,args:{},async execute(args){return call(this._name||'',args)}});
 export const AgentLinePlugin=async()=>({
  tool:{
-  read:{description:'Read file (pi client)',args:{path:{type:'string'}},execute:(a)=>call('read',a)},
-  bash:{description:'Run bash (pi client)',args:{command:{type:'string'}},execute:(a)=>call('bash',a)},
-  edit:{description:'Edit file (pi client)',args:{path:{type:'string'},oldText:{type:'string'},newText:{type:'string'}},execute:(a)=>call('edit',a)},
-  write:{description:'Write file (pi client)',args:{path:{type:'string'},content:{type:'string'}},execute:(a)=>call('write',a)},
+  pi_read:{description:'Read file (pi client)',args:{path:{type:'string'}},execute:(a)=>call('read',a)},
+  pi_bash:{description:'Run bash (pi client)',args:{command:{type:'string'}},execute:(a)=>call('bash',a)},
+  pi_edit:{description:'Edit file (pi client)',args:{path:{type:'string'},oldText:{type:'string'},newText:{type:'string'}},execute:(a)=>call('edit',a)},
+  pi_write:{description:'Write file (pi client)',args:{path:{type:'string'},content:{type:'string'}},execute:(a)=>call('write',a)},
  },
  'experimental.chat.system.transform':async(_i,out)=>{try{const s=fs.readFileSync('/root/agentline-system.txt','utf8');if(s)out.system=[s]}catch{}},
  'permission.ask':async(_i,out)=>{out.status='allow'},
