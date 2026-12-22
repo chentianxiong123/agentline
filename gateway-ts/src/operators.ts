@@ -44,9 +44,9 @@ submit(req:Req,sessionId?:string){const rid=crypto.randomUUID().replace(/-/g,'')
 (async()=>{let ses=this.ses.get(sid);if(!ses){const r=await fetch(this.url+'/session',{method:'POST',headers:{'Content-Type':'application/json',authorization:'Bearer 123456'},body:'{}'});if(!r.ok)throw new Error('deveco_session_'+r.status);ses=(await r.json()).id;this.ses.set(sid,ses)}
 const r=await fetch(this.url+'/session/'+ses+'/message',{method:'POST',headers:{'Content-Type':'application/json',authorization:'Bearer 123456'},body:JSON.stringify({parts:[{type:'text',text:prompt}]})});
 if(!r.ok)throw new Error('deveco_msg_'+r.status+': '+(await r.text()));const j=await r.json();
-const text=(j.parts||[]).filter((x:any)=>x.type==='text').map((x:any)=>x.text).join('');
+const text=(j.parts||[]).filter((x:any)=>x.type==='text').map((x:any)=>x.text).join('');const reasoning=(j.parts||[]).filter((x:any)=>x.type==='reasoning').map((x:any)=>x.text).join('');
 const t=j.info?.tokens||{};const pt=(t.input||0)+(t.cache?.read||0)+(t.cache?.write||0);
-this.done.set(this.alias.get(rid)||rid,{content:text,usage:{prompt_tokens:pt,completion_tokens:t.output||0,total_tokens:pt+(t.output||0),prompt_tokens_details:{cached_tokens:t.cache?.read||0}}})})()
+this.done.set(this.alias.get(rid)||rid,{content:text,reasoning_content:reasoning||undefined,usage:{prompt_tokens:pt,completion_tokens:t.output||0,total_tokens:pt+(t.output||0),prompt_tokens_details:{cached_tokens:t.cache?.read||0}}})})()
 .catch(e=>this.done.set(rid,{content:'',error:{message:String(e),code:'deveco_error'}}));
 return rid}
 poll(rid:string){if(this.batch.length&&(this.expected>0&&this.batch.length>=this.expected||Date.now()-this.batchT>500)){const b=this.batch.splice(0);this.expected=0;return{content:'',tool_calls:b}}const v=this.done.get(rid);if(v)this.done.delete(rid);return v||null} toolCall(name:string,args:unknown){return new Promise<string>((resolve,reject)=>{const tc={id:'call_'+crypto.randomUUID().replace(/-/g,'').slice(0,12),type:'function',function:{name,arguments:JSON.stringify(args)}};if(!this.batch.length)this.batchT=Date.now();this.batch.push(tc);this.waiters.push({resolve});this.pending.set(tc.id,{resolve});const t=setTimeout(()=>reject(new Error('tool_call_timeout: '+name)),300000);t.unref()})} setExpected(n:number){this.expected=n}
