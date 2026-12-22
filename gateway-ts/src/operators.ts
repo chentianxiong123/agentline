@@ -17,7 +17,7 @@ if(msgs.length&&msgs[msgs.length-1].role==='tool'){
 for(const m of msgs.filter(m=>m.role==='tool')){const id=(m as any).tool_call_id;const slot=id&&this.pending.get(id);if(slot){slot.resolve(String(m.content||''));this.pending.delete(id)}else{const f=this.pending.entries().next();if(!f.done){f.value[1].resolve(String(m.content||''));this.pending.delete(f.value[0])}}} if(this.pendingRid)this.alias.set(this.pendingRid,rid); return rid}
 const sid=sessionId?this.sessions.ensure(sessionId):this.sessions.resolve(msgs); const fresh=this.sessions.fresh(sid,msgs).filter(m=>m.role==='user'||m.role==='system').map(m=>Array.isArray(m.content)?(m.content as any[]).map((x:any)=>String(x?.text||'')).join('\n'):String(m.content||''));
 const last=msgs[msgs.length-1]?.content; const prompt=fresh.length?fresh.join('\n'):(Array.isArray(last)?last.map((x:any)=>String(x?.text||'')).join('\n'):String(last||''));
-this.pendingRid=rid; fetch(this.url+'/prompt',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt,tools:req.tools,sessionId:sid})})
+this.pendingRid=rid; fetch(this.url+'/prompt',{method:'POST',headers:{'Content-Type':'application/json','x-agentline-callback':process.env.AGENTLINE_CALLBACK_URL||''},body:JSON.stringify({prompt,tools:req.tools,sessionId:sid})})
 .then(async r=>{if(!r.ok)throw new Error('bridge_http_'+r.status+': '+(await r.text()));return r.json()}).then((j:Record<string,unknown>)=>{
 const resp:Resp={content:String(j.text||'')};
 const us=j.usage as Record<string,number>|undefined;
