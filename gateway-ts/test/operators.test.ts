@@ -6,7 +6,7 @@ async function mockBridge(handler:(prompt:string)=>unknown){const prompts:string
 const s=http.createServer(async(req,res)=>{let b='';for await(const c of req)b+=c;const p=JSON.parse(b).prompt;prompts.push(p);
 res.setHeader('Content-Type','application/json');res.end(JSON.stringify(handler(p)))});
 await new Promise<void>(r=>s.listen(0,'127.0.0.1',r));const port=(s.address() as any).port;
-return{url:`http://127.0.0.1:${port}`,prompts,close:()=>s.close()}}
+return{url:`http://127.0.0.1:${port}`,prompts,close:()=>{s.closeAllConnections();s.close()}}}
 test('seen增量只发新user',async()=>{const m=await mockBridge(()=>({text:'ok'}));const op=new BridgeOperator(m.url);
 let rid=op.submit({messages:[{role:'user',content:'a'}]});await sleep(50);assert.equal(op.poll(rid)?.content,'ok');
 rid=op.submit({messages:[{role:'user',content:'a'},{role:'assistant',content:'ok'},{role:'user',content:'b'}]});await sleep(50);
