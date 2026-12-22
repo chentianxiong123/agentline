@@ -11,10 +11,11 @@ agent 用自己的正常通道工作，不碰任何上游凭证，区别于 CPA/
 ## 架构
 
 ```
-pi 客户端 ──OpenAI 协议──▶ new-api ──▶ 网关 gateway-ts/src/server.ts (VM:8317)
-                                          │ 写 queue/<id>.req.json，HTTP 挂起
-常驻接线员 wait-req.ts 死循环守队列 ◀────┘ 只递新增消息（哈希去重）
-接线员作答 / 回调客户端工具 ──agent-answer.ts 写 resp──▶ 网关 SSE/JSON 返回
+pi ──OpenAI 协议──▶ new-api(渠道24) ──▶ 客户端网关(meilan:8327,剥增量/绑 x-session-id/按 model 分发)
+  ├─ muse 线:VM muse网关:8317 写文件队列,接线员 wait-req 按 session 守,agent-answer 作答/回调工具
+  ├─ freepi 线:meilan freepi网关:8328 ──▶ 华为桥:8318(free-pi 插件)
+  └─ deveco 线:meilan deveco网关:8329 ──▶ 华为桥:8319 ──▶ deveco serve:4096(自定义 agent)
+各平台独立文档:operators/muse-queue|freepi-bridge|deveco-bridge/README.md;总部署 docs/SKILL-DEPLOY.md
 ```
 
 - 网关：TypeScript 零运行时依赖(Node>=22 type stripping)，`/v1/models`、`/v1/chat/completions`、`/healthz`，

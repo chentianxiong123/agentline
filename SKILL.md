@@ -1,14 +1,14 @@
 # AgentLine Skill
 
-把常驻 agent 接成 OpenAI 兼容端点（私人自用）。
+把常驻 agent 接成 OpenAI 兼容端点(私人自用,下游限定 pi)。总部署与铁律见 docs/SKILL-DEPLOY.md,各平台独立内容见 operators/<平台>/README.md。
 
 ## 组件
-- gateway-ts/src/server.ts：OpenAI 网关 :8317，请求落盘文件队列
-- gateway-ts/src/wait-req.ts：接线员按 session 无限阻塞+增量去重
-- gateway-ts/src/agent-answer.ts：answer/toolcalls 写回与客户端工具回调
-- 常驻接线员：fresh 旁聊循环 wait→answer；钩子兜底已禁用
+- gateway-ts/src/server.ts:统一网关(客户端 8327 剥增量分发 / muse 8317 队列 / freepi 8328 / deveco 8329,按环境变量区分角色)
+- gateway-ts/src/wait-req.ts:接线员按 session 无限阻塞+增量去重
+- gateway-ts/src/agent-answer.ts:answer/toolcalls 写回与客户端工具回调
+- operators/:muse-queue、freepi-bridge、deveco-bridge 三个适配层
 
 ## 操作
-- 启动网关后建 fresh 旁聊，下发循环指令（见 EXPLORATION.md 复现步骤）
-- 日志 agentline.jsonl 查 req/pick/resp、cache_hit、wait_s
-- 延迟基线：钩子冷启动 38~73s，常驻秒级；慢先查接线员是否在岗
+- 代码先改测绿(npm --prefix gateway-ts test,串行)再部署,部署后 curl 各 /healthz 验证
+- 日志 agentline.jsonl 查 req/resp、local-inc、wait_s;状态 node gateway-ts/src/status.ts
+- 慢先查接线员/桥是否在岗,不要闷头重试
