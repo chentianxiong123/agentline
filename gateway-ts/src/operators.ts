@@ -37,7 +37,26 @@ const tc={id:'call_'+crypto.randomUUID().replace(/-/g,'').slice(0,12),type:'func
 if(!this.batch.length)this.batchT=Date.now(); this.batch.push(tc); this.waiters.push({resolve});
 const t=setTimeout(()=>reject(new Error('tool_call_timeout: '+name)),300000);t.unref()})}
 setExpected(n:number){this.expected=n}}
+
+export class DevecoOperator implements Operator{guard=false;
+profile={platform_tokens:21000,growth:false};
+url:string;done=new Map<string,Resp>();sessions=new SessionStore();ses=new Map<string,string>();
+constructor(url:string){this.url=url.replace(/\/$/,'')}
+submit(req:Req,sessionId?:string){const rid=crypto.randomUUID().replace(/-/g,'').slice(0,16);const msgs=req.messages||[];
+const sid=sessionId?this.sessions.ensure(sessionId):this.sessions.resolve(msgs);const fresh=this.sessions.fresh(sid,msgs).filter(m=>m.role==='user').map(m=>String(m.content||''));
+const prompt=fresh.length?fresh.join('\n'):String(msgs[msgs.length-1]?.content||'');
+(async()=>{let ses=this.ses.get(sid);if(!ses){const r=await fetch(this.url+'/session',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});if(!r.ok)throw new Error('deveco_session_'+r.status);ses=(await r.json()).id;this.ses.set(sid,ses)}
+const r=await fetch(this.url+'/session/'+ses+'/message',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({parts:[{type:'text',text:prompt}]})});
+if(!r.ok)throw new Error('deveco_msg_'+r.status+': '+(await r.text()));const j=await r.json();
+const text=(j.parts||[]).filter((x:any)=>x.type==='text').map((x:any)=>x.text).join('');
+const t=j.info?.tokens||{};const pt=(t.input||0)+(t.cache?.read||0)+(t.cache?.write||0);
+this.done.set(rid,{content:text,usage:{prompt_tokens:pt,completion_tokens:t.output||0,total_tokens:pt+(t.output||0),prompt_tokens_details:{cached_tokens:t.cache?.read||0}}})})()
+.catch(e=>this.done.set(rid,{content:'',error:{message:String(e),code:'deveco_error'}}));
+return rid}
+poll(rid:string){const v=this.done.get(rid);if(v)this.done.delete(rid);return v||null}
+partial(){return ''}}
 export const ROUTES=new Map<string,Operator>();
 ROUTES.set(process.env.AGENTLINE_MODEL||'agentline-1',new QueueOperator());
 if(process.env.AGENTLINE_FREEPI_URL)ROUTES.set(process.env.AGENTLINE_FREEPI_MODEL||'freepi',new BridgeOperator(process.env.AGENTLINE_FREEPI_URL));
+if(process.env.AGENTLINE_DEVECO_URL)ROUTES.set(process.env.AGENTLINE_DEVECO_MODEL||'agentline/deveco',new DevecoOperator(process.env.AGENTLINE_DEVECO_URL));
 export function route(model?:string){return (model&&ROUTES.get(model))||ROUTES.values().next().value as Operator}
