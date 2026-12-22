@@ -2,7 +2,7 @@
 // 用法: node wait-req.ts [--session=<sessionId>] [--timeout=<秒>]
 //   --session 只 claim 该 sessionId 的请求(也可用 AGENTLINE_SESSION),不传则全收(旧行为)。
 //   --timeout 默认 0=无限阻塞(也可用 AGENTLINE_WAIT_TIMEOUT),>0 时超时打印 TIMEOUT 退出。
-import { existsSync, readFileSync, writeFileSync, appendFileSync, readdirSync, openSync, closeSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync, appendFileSync, readdirSync, openSync, closeSync, statSync, unlinkSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
@@ -32,7 +32,7 @@ while (Date.now() < deadline) {
     try { d = JSON.parse(readFileSync(join(Q, f), 'utf8')); } catch { continue; }
     if (SESSION && d.sessionId !== SESSION) continue;
     const msgs = d.request?.messages ?? [];
-    try { closeSync(openSync(join(Q, `${rid}.claim`), 'wx')); } catch { continue; }
+    try { closeSync(openSync(join(Q, `${rid}.claim`), 'wx')); } catch { try{const st=statSync(join(Q,`${rid}.claim`));if(Date.now()-st.mtimeMs>120000&&!existsSync(join(Q,`${rid}.resp.json`))){unlinkSync(join(Q,`${rid}.claim`));closeSync(openSync(join(Q,`${rid}.claim`),'wx'));}else continue;}catch{continue;} }
     console.log('ID', rid, 'SESSION', d.sessionId ?? '(none)');
     const tools = d.request?.tools ?? [];
     const tf = join(HOME, 'tools.seen.json');

@@ -6,7 +6,7 @@ const sleep=(ms:number)=>new Promise(r=>setTimeout(r,ms));
 function json(res:http.ServerResponse,code:number,obj:unknown){const b=JSON.stringify(obj);
 res.writeHead(code,{'Content-Type':'application/json','Content-Length':Buffer.byteLength(b)});res.end(b)}
 const auth=(req:http.IncomingMessage)=>!TOKEN||req.headers.authorization==='Bearer '+TOKEN;
-async function body(req:http.IncomingMessage){const cs:Buffer[]=[];for await(const c of req)cs.push(c as Buffer);
+async function body(req:http.IncomingMessage){const cs:Buffer[]=[];let n=0;for await(const c of req){n+=(c as Buffer).length;if(n>8*1024*1024)throw new Error('body too large');cs.push(c as Buffer);}
 return JSON.parse(Buffer.concat(cs).toString()||'{}')}
 export function createServer(){return http.createServer(async(req,res)=>{try{await handle(req,res)}catch(e){console.error('server error',e);if(!res.headersSent)json(res,500,{error:{message:String(e),code:'internal_error'}});else res.end()}})}
 async function handle(req:http.IncomingMessage,res:http.ServerResponse){const p=(req.url||'').replace(/\/$/,'')||'/';
