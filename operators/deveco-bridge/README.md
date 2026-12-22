@@ -11,3 +11,5 @@
 华为机启动: deveco serve --port=4096 --hostname=127.0.0.1(带 DEVECO_DISABLE_DEFAULT_SKILLS=1 等),node ~/deveco-bridge.mjs,插件放 ~/.config/deveco/plugins/agentline.js。
 
 内存瘦身: config 加 disabled_providers 禁掉除 deveco 外全部 provider(实测 331 个禁 330),/provider 从 9.1MB 降到约 1KB,serve RSS 456MB 降到 308MB;mcp.homegraph.enabled=false;skills 目录移走。
+
+复现顺序: 合并 deveco-agent-config.json -> 用 start-deveco-serve.sh 起 serve -> 跑 prune.py -> 重启 serve -> 起桥 server.mjs -> 插件 plugin.mjs 放 ~/.config/deveco/plugins/agentline.js。RSS 地板约 296MB(Bun 底座),--smol 无收益。
