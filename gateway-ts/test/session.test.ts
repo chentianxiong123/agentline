@@ -7,3 +7,6 @@ test('x-session-id 是唯一绑定来源',()=>{assert.equal(sessionIdFromHeaders
 test('没带头返回undefined走回退',()=>{assert.equal(sessionIdFromHeaders({}),undefined);assert.equal(sessionIdFromHeaders({session_id:'x','x-session-affinity':'y'}),undefined);});
 test('非法x-session-id抛错不静默',()=>{assert.throws(()=>sessionIdFromHeaders({'x-session-id':'../etc'}),/invalid x-session-id/);assert.throws(()=>sessionIdFromHeaders({'x-session-id':''}),/invalid x-session-id/);});
 test('header新sid fresh不崩且按sid分片seen',()=>{const s=new SessionStore();const m=[{role:'user',content:'a'}];assert.equal(s.fresh('new-sid',m).length,1);assert.equal(s.fresh('new-sid',m).length,0);assert.equal(s.fresh('other-sid',m).length,1);});
+
+test('冷分片继承seen',()=>{const st=new SessionStore();const hist=[{role:'system',content:'s'},{role:'user',content:'a'},{role:'assistant',content:'b'},{role:'user',content:'c'}];st.fresh('old',hist);const out=st.fresh('new',[...hist,{role:'user',content:'d'}]);assert.equal(out.length,1);assert.equal(out[0].content,'d');});
+test('冷分片低命中不继承',()=>{const st=new SessionStore();st.fresh('old',[{role:'user',content:'a'},{role:'assistant',content:'b'},{role:'user',content:'c'}]);const out=st.fresh('new',[{role:'user',content:'x'},{role:'assistant',content:'y'},{role:'user',content:'z'}]);assert.equal(out.length,3);});

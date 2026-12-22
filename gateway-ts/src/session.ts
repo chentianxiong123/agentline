@@ -22,6 +22,9 @@ export class SessionStore{
     return fp;}
   ensure(id:string){if(!this.sessions.has(id))this.sessions.set(id,{seen:new Map()});return id;}
   fresh(id:string,msgs:Msg[]):Msg[]{this.ensure(id);const s=this.sessions.get(id)!;const now=Date.now();
+    if(s.seen.size===0){const body=msgs.filter(m=>m.role!=='system');let best='';let bestHits=0;
+      for(const [oid,os] of this.sessions){if(oid===id)continue;const hits=body.filter(m=>os.seen.has(msgHash(m))).length;if(hits>bestHits){bestHits=hits;best=oid;}}
+      if(best&&bestHits>=Math.max(3,Math.ceil(body.length/2)))for(const [h,t] of this.sessions.get(best)!.seen)s.seen.set(h,t);}
     for(const [h,t] of s.seen)if(now-t>7*864e5)s.seen.delete(h);
     const out:Msg[]=[];
     for(const m of msgs){const h=msgHash(m);if(!s.seen.has(h))out.push(m);s.seen.set(h,now);}
