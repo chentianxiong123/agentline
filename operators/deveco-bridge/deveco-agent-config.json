@@ -53,5 +53,10 @@
   "instructions": [],
   "plugin": [
     "/root/.config/deveco/plugins/agentline.js"
-  ]
+  ],
+  "mcp": {
+    "homegraph": {
+      "enabled": false
+    }
+  }
 }
