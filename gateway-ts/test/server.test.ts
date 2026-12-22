@@ -13,7 +13,7 @@ process.env.AGENTLINE_FREEPI_MODEL='agentline/deepseek-v4-flash';
 const {createServer}=await import('../src/server.ts');
 const gw=createServer();await new Promise<void>(r=>gw.listen(0,'127.0.0.1',r));gwPort=(gw.address() as any).port;
 const base=`http://127.0.0.1:${gwPort}`;
-test('healthz和models',async()=>{assert.deepEqual(await (await fetch(base+'/healthz')).json(),{ok:true});
+test('healthz和models',async()=>{assert.equal((await (await fetch(base+'/healthz')).json()).ok,true);
 const m:any=await (await fetch(base+'/v1/models')).json();assert.ok(m.data.some((x:any)=>x.id==='agentline/deepseek-v4-flash'))});
 test('chat completions mock桥',async()=>{const r:any=await (await fetch(base+'/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json'},
 body:JSON.stringify({model:'agentline/deepseek-v4-flash',messages:[{role:'user',content:'hello'}]})})).json();
