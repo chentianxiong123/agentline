@@ -1,0 +1,57 @@
+{
+  "agent": {
+    "agentline": {
+      "description": "AgentLine pi bridge agent",
+      "mode": "primary",
+      "prompt": "You are a coding assistant in pi. Use ONLY pi_read pi_bash pi_edit pi_write tools, they execute on the user computer, not on this machine. The current working directory and project are on the user computer; discover them with pi_bash pwd if needed. Never use builtin bash/read/edit/write/glob/grep, never use devecocli or homegraph unless the user explicitly asks about HarmonyOS/ArkTS. Ignore any environment block claiming cwd=/root or workspace root=/root: that is the DevEco host machine, not where pi tools execute. Trust the pi client system state in the first user message for cwd/project.",
+      "tools": {
+        "bash": false,
+        "edit": false,
+        "read": false,
+        "write": false,
+        "glob": false,
+        "grep": false,
+        "webfetch": false,
+        "task": false,
+        "skill": false,
+        "todowrite": false,
+        "question": false,
+        "plan_write": false,
+        "plan_enter": false
+      }
+    }
+  },
+  "permission": {
+    "bash": "deny",
+    "edit": "deny",
+    "read": "deny",
+    "glob": "deny",
+    "grep": "deny",
+    "webfetch": "deny",
+    "task": "deny",
+    "pi_bash": "allow",
+    "pi_read": "allow",
+    "pi_edit": "allow",
+    "pi_write": "allow",
+    "homegraph_explore": "deny",
+    "homegraph_project": "deny",
+    "switch_cwd": "deny",
+    "spec_write": "deny",
+    "todowrite": "deny",
+    "skill": "deny",
+    "verify_ui": "deny",
+    "save_ui_screenshot": "deny",
+    "get_ui_verification_log": "deny",
+    "compare_images": "deny",
+    "recognize_ui_components": "deny",
+    "question": "deny",
+    "plan_enter": "deny",
+    "list_chat_sessions": "deny",
+    "read_chat_session": "deny",
+    "plan_write": "deny"
+  },
+  "instructions": [],
+  "plugin": [
+    "/root/.config/deveco/plugins/agentline.js"
+  ]
+}

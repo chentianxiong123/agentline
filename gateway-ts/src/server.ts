@@ -27,7 +27,7 @@ const upstream=pickUpstream(routes,r.model||'');if(upstream){const ms=r.messages
 if(!headerSid)return json(res,400,{error:{message:'missing x-session-id header (strict mode)',type:'missing_session_id'}});const sid=localSessions.ensure(headerSid);
 if(false)log('session-id-missing',{fallback:'fingerprint',sid,note:'only pi sessionAffinityFormat=openrouter sends x-session-id'});
 mother.ensure(sid);const f=isSummary?ms:localSessions.fresh(sid,ms);log("local-inc",{sid,source:headerSid?'x-session-id':'fingerprint',total:ms.length,fresh:f.length});
-const resp=await fetch(upstream+"/v1/chat/completions",{method:"POST",headers:{"Content-Type":"application/json","x-session-id":sid},body:JSON.stringify({...r,messages:isSummary?ms:(f.length?f:ms.slice(-1))})});res.writeHead(resp.status,{"Content-Type":resp.headers.get("content-type")||"application/json"});if(resp.body){for await(const c of resp.body)res.write(c);}return res.end();}
+const resp=await fetch(upstream+"/v1/chat/completions",{method:"POST",headers:{"Content-Type":"application/json","x-session-id":sid,authorization:req.headers.authorization||""},body:JSON.stringify({...r,messages:isSummary?ms:(()=>{const out=f.length?[...f]:ms.slice(-1);const sys=ms.find(m=>m.role==='system');if(sys&&String(r.model||'').includes('DeepSeek-V4.1')&&!out.includes(sys))out.unshift(sys);return out})()})});res.writeHead(resp.status,{"Content-Type":resp.headers.get("content-type")||"application/json"});if(resp.body){for await(const c of resp.body)res.write(c);}return res.end();}
 extractImages(r);const op=operators.route(r.model);
 if(op.guard&&!guardCheck(r.messages||[]))return json(res,409,{error:{message:'cache miss: unknown session rejected',type:'cache_miss',code:'session_not_cached'}});
 const rid=op.submit(r,headerSid); const t0=Date.now();
@@ -38,7 +38,7 @@ send(protocol.chunk(rid,r,{role:'assistant',content:''})); let sent=0;
 while(Date.now()-t0<TIMEOUT*1000){const txt=op.partial(rid);
 if(txt.length>sent){send(protocol.chunk(rid,r,{content:txt.slice(sent)}));sent=txt.length}
 const resp=op.poll(rid);
-if(resp){const content=resp.content||'';
+if(resp){if(resp.error){log('resp-error',{id:rid,wait_s:+((Date.now()-t0)/1000).toFixed(3),error:resp.error,stream:true});send({error:resp.error});res.end('data: [DONE]\n\n');return}const content=resp.content||'';
 if(resp.reasoning_content)send(protocol.chunk(rid,r,{reasoning_content:resp.reasoning_content}));if(content.length>sent)send(protocol.chunk(rid,r,{content:content.slice(sent)}));
 log('resp',{id:rid,wait_s:+((Date.now()-t0)/1000).toFixed(3),chars:content.length,stream:true});
 if(resp.tool_calls)send(protocol.chunk(rid,r,{tool_calls:(resp.tool_calls as unknown[]).map((tc,i)=>({index:i,...(tc as object)}))}));
