@@ -24,8 +24,8 @@ if(!auth(req))return json(res,401,{error:{message:'unauthorized'}});
 const r=await body(req) as Req; extractImages(r); transport.cleanupOld();
 const headerSid=sessionIdFromHeaders(req.headers);
 const upstream=pickUpstream(routes,r.model||'');if(upstream){const ms=r.messages||[];const isSummary=ms[0]?.role==='system'&&String(ms[0].content||'').includes('context summarization assistant');
-const sid=headerSid?localSessions.ensure(headerSid):localSessions.resolve(ms);
-if(!headerSid)log('session-id-missing',{fallback:'fingerprint',sid,note:'only pi sessionAffinityFormat=openrouter sends x-session-id'});
+if(!headerSid)return json(res,400,{error:{message:'missing x-session-id header (strict mode)',type:'missing_session_id'}});const sid=localSessions.ensure(headerSid);
+if(false)log('session-id-missing',{fallback:'fingerprint',sid,note:'only pi sessionAffinityFormat=openrouter sends x-session-id'});
 mother.ensure(sid);const f=isSummary?ms:localSessions.fresh(sid,ms);log("local-inc",{sid,source:headerSid?'x-session-id':'fingerprint',total:ms.length,fresh:f.length});
 const resp=await fetch(upstream+"/v1/chat/completions",{method:"POST",headers:{"Content-Type":"application/json","x-session-id":sid},body:JSON.stringify({...r,messages:isSummary?ms:(f.length?f:ms.slice(-1))})});res.writeHead(resp.status,{"Content-Type":resp.headers.get("content-type")||"application/json"});if(resp.body){for await(const c of resp.body)res.write(c);}return res.end();}
 const op=operators.route(r.model);
