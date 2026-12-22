@@ -9,3 +9,7 @@ pi 客户端 -> new-api -> 客户端网关(剥增量网关,唯一) -> 上游适�
   - freepi 适配器:freepi 桥(华为)插件注入
   - deveco 适配器:serve 多会话(规划)
 - 内核统一:增量、session 绑定、usage 假缓存、工具回调协议;适配器只管怎么把 prompt 送进 agent、怎么拿回复。
+
+## 落地
+- 客户端网关多路由:AGENTLINE_ROUTES=model=url,... 按模型分发;未配回退 AGENTLINE_UPSTREAM。
+- muse-spark-1.3 -> 队列网关(VM);agentline/deepseek-v4-flash -> freepi 适配器。

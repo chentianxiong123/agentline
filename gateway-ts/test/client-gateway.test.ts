@@ -1,0 +1,3 @@
+import test from 'node:test'; import assert from 'node:assert'; import {parseRoutes,pickUpstream} from '../src/client-gateway.ts';
+test('多路由按模型分发',()=>{const r=parseRoutes({AGENTLINE_ROUTES:'muse-spark-1.3=http://vm:8317,agentline/deepseek-v4-flash=http://hw:8318'} as any);assert.equal(pickUpstream(r,'muse-spark-1.3'),'http://vm:8317');assert.equal(pickUpstream(r,'agentline/deepseek-v4-flash'),'http://hw:8318');assert.equal(pickUpstream(r,'other'),undefined);});
+test('单上游回退',()=>{const r=parseRoutes({AGENTLINE_UPSTREAM:'http://vm:8317'} as any);assert.equal(pickUpstream(r,'anything'),'http://vm:8317');});

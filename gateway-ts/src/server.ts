@@ -1,7 +1,7 @@
 import http from 'node:http';
 import {QUEUE,TOKEN,PORT,TIMEOUT,type Req} from './config.ts'; import {log} from './log.ts';
 import {extractImages} from './media.ts'; import {check as guardCheck} from './guard.ts';
-import * as transport from './transport.ts'; import * as protocol from './protocol.ts'; import * as operators from './operators.ts'; import {SessionStore,sessionIdFromHeaders} from './session.ts'; import {MotherOperator} from './mother.ts'; const localSessions=new SessionStore(); const mother=new MotherOperator();
+import * as transport from './transport.ts'; import * as protocol from './protocol.ts'; import * as operators from './operators.ts'; import {SessionStore,sessionIdFromHeaders} from './session.ts'; import {MotherOperator} from './mother.ts'; import {parseRoutes,pickUpstream} from './client-gateway.ts'; const routes=parseRoutes(); const localSessions=new SessionStore(); const mother=new MotherOperator();
 const sleep=(ms:number)=>new Promise(r=>setTimeout(r,ms));
 function json(res:http.ServerResponse,code:number,obj:unknown){const b=JSON.stringify(obj);
 res.writeHead(code,{'Content-Type':'application/json','Content-Length':Buffer.byteLength(b)});res.end(b)}
@@ -23,7 +23,7 @@ if(req.method!=='POST'||!(p==='/v1/chat/completions'||p==='/chat/completions'))r
 if(!auth(req))return json(res,401,{error:{message:'unauthorized'}});
 const r=await body(req) as Req; extractImages(r); transport.cleanupOld();
 const headerSid=sessionIdFromHeaders(req.headers);
-const upstream=process.env.AGENTLINE_UPSTREAM;if(upstream){const ms=r.messages||[];const isSummary=ms[0]?.role==='system'&&String(ms[0].content||'').includes('context summarization assistant');
+const upstream=pickUpstream(routes,r.model||'');if(upstream){const ms=r.messages||[];const isSummary=ms[0]?.role==='system'&&String(ms[0].content||'').includes('context summarization assistant');
 const sid=headerSid?localSessions.ensure(headerSid):localSessions.resolve(ms);
 if(!headerSid)log('session-id-missing',{fallback:'fingerprint',sid,note:'only pi sessionAffinityFormat=openrouter sends x-session-id'});
 mother.ensure(sid);const f=isSummary?ms:localSessions.fresh(sid,ms);log("local-inc",{sid,source:headerSid?'x-session-id':'fingerprint',total:ms.length,fresh:f.length});
