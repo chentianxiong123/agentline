@@ -39,7 +39,7 @@ while(Date.now()-t0<TIMEOUT*1000){const txt=op.partial(rid);
 if(txt.length>sent){send(protocol.chunk(rid,r,{content:txt.slice(sent)}));sent=txt.length}
 const resp=op.poll(rid);
 if(resp){const content=resp.content||'';
-if(content.length>sent)send(protocol.chunk(rid,r,{content:content.slice(sent)}));
+if(resp.reasoning_content)send(protocol.chunk(rid,r,{reasoning_content:resp.reasoning_content}));if(content.length>sent)send(protocol.chunk(rid,r,{content:content.slice(sent)}));
 log('resp',{id:rid,wait_s:+((Date.now()-t0)/1000).toFixed(3),chars:content.length,stream:true});
 if(resp.tool_calls)send(protocol.chunk(rid,r,{tool_calls:(resp.tool_calls as unknown[]).map((tc,i)=>({index:i,...(tc as object)}))}));
 send(protocol.chunk(rid,r,{},resp.tool_calls?'tool_calls':'stop'));
