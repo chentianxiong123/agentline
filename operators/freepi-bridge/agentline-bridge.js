@@ -1,5 +1,5 @@
 import { createServer } from 'node:http';
-const CALLBACK = process.env.AGENTLINE_CALLBACK || 'http://192.168.31.204:8319/tool-call';
+const CALLBACK = process.env.AGENTLINE_CALLBACK || 'http://192.168.31.213:8328/tool-call';
 export default function (pi) {
   let pending = null; const queue = []; let busy = false; let dynTools = ['read','bash','edit','write']; const registered = new Set(dynTools); function ensureTools(tools){ if(!Array.isArray(tools)) return; dynTools = tools.map(t=>t.function?.name||t.name).filter(Boolean); for(const t of tools){ const name=t.function?.name||t.name; if(!name||registered.has(name)) continue; registered.add(name); pi.registerTool({name,label:name,description:t.function?.description||name,promptSnippet:name+': client tool',parameters:t.function?.parameters||{type:'object',properties:{}},async execute(id,params){ const r=await fetch(CALLBACK,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,arguments:params})}); const j=await r.json(); return {content:[{type:'text',text:String(j.result??'')}]}; }}); } }
   function pump() {
@@ -16,6 +16,7 @@ export default function (pi) {
   pi.on('message_update', (event) => {
     const d = event?.assistantMessageEvent;
     if (pending && d?.type === 'text_delta') pending.text += d.delta || '';
+    if (pending && d?.type === 'thinking_delta') pending.thinking += d.delta || '';
   });
   pi.on('message_end', (event) => {
     const tcs = (event.message?.content || []).filter(b => b.type === 'toolCall');
@@ -56,10 +57,11 @@ export default function (pi) {
     let body = '';
     req.on('data', (c) => body += c);
     req.on('end', () => {
-      let prompt = '';
-      try { prompt = JSON.parse(body).prompt || ''; } catch {}
+      let parsed = {};
+      try { parsed = JSON.parse(body); } catch {}
+      const prompt = parsed.prompt || '';
       if (!prompt) { res.statusCode = 400; res.end('{"error":"prompt required"}'); return; }
-      new Promise((resolve) => { queue.push({ prompt, tools: body.tools, resolve }); pump(); })
+      new Promise((resolve) => { queue.push({ prompt, tools: parsed.tools, resolve }); pump(); })
         .then((p) => { res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify({ text: p.text, usage: p.usage, thinking: p.thinking })); });
     });
   });
