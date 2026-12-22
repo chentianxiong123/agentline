@@ -5,9 +5,9 @@
 ## 架构（最终版）
 
 ```
-客户端/new-api ──OpenAI协议──▶ 网关 gateway/server.py (:8317, EasyTier可达)
+客户端/new-api ──OpenAI协议──▶ 网关 gateway-ts/src/server.ts (:8317, EasyTier可达)
                                  │ 请求落盘 queue/<id>.req.json
-常驻接线员（旁聊 fresh 空上下文）─阻塞等 wait_req.py─▶ 作答写 <id>.resp.json
+常驻接线员（旁聊 fresh 空上下文）─阻塞等 wait-req.ts─▶ 作答写 <id>.resp.json
                                  │ 网关轮询50ms，包装 chat.completion / SSE 返回
 ```
 
@@ -23,7 +23,7 @@
 | 常驻子agent(fork上下文) | 1.29s | 背主会话上下文 |
 | 常驻旁聊(fresh空上下文) | 秒级 | 当前方案 |
 
-常驻原理：接线员跑阻塞脚本 wait_req.py，没请求时挂着 0 token，
+常驻原理：接线员跑阻塞脚本 wait-req.ts，没请求时挂着 0 token，
 请求落盘 0.3s 内返回，作答后继续等。冷启动只付一次。
 钩子已禁用（曾作兜底：积压>30s才wake）。
 
@@ -41,9 +41,9 @@
 
 ## 复现步骤
 
-1. 网关：`python3 gateway/server.py`（env: AGENTLINE_PORT/TOKEN/TIMEOUT/QUEUE）
-2. 接线员：建 fresh 旁聊，下发指令循环跑 `gateway/wait_req.py` +
-   `gateway/agent_answer.py answer <id> <回复>`（长回复先 partial）
+1. 网关：`node gateway-ts/src/server.ts`（env: AGENTLINE_PORT/TOKEN/TIMEOUT/QUEUE）
+2. 接线员：建 fresh 旁聊，下发指令循环跑 `gateway/wait-req.ts` +
+   `gateway-ts/src/agent-answer.ts answer <id> <回复>`
 3. 客户端 base_url 指网关，model=<AGENTLINE_MODEL>
 4. 验证：发请求看 agentline.jsonl 的 req→pick→resp 与 wait_s
 

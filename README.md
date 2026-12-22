@@ -17,7 +17,7 @@ pi 客户端 ──OpenAI 协议──▶ new-api ──▶ 网关 gateway-ts/sr
 接线员作答 / 回调客户端工具 ──agent-answer.ts 写 resp──▶ 网关 SSE/JSON 返回
 ```
 
-- 网关：纯标准库 Python，`/v1/models`、`/v1/chat/completions`、`/healthz`，
+- 网关：TypeScript 零运行时依赖(Node>=22 type stripping)，`/v1/models`、`/v1/chat/completions`、`/healthz`，
   支持 SSE 流式、tool_calls、partial 增量回复，可选 Bearer token。
 - 队列：文件队列，请求/回复各一个 JSON，天然持久、好调试。
 - 接线员：单个常驻 agent 会话串行作答；动客户端机器时回调 pi 的
@@ -26,12 +26,12 @@ pi 客户端 ──OpenAI 协议──▶ new-api ──▶ 网关 gateway-ts/sr
 
 ## 关键机制
 
-- **增量递交**：wait_req 按消息内容哈希去重，每轮只递新增消息；
+- **增量递交**：wait-req.ts 按 session 过滤加消息哈希去重，每轮只递新增消息；
   TOOLS 清单哈希缓存，未变化只报一行。
 - **识图**：网关把 data: 图片解码落盘 `~/workspace/agentline/images/`
   （内容 md5 命名去重），消息里换成路径标记，接线员 read 文件看图。
   注意 pi 压缩后 image_url 部件无 type 字段，提取只认 data:image 前缀。
-- **防串话守卫**：历史消息命中率低于 50% 判陌生会话 409 拒绝；
+- **会话隔离**：x-session-id 绑会话(只适配 pi OpenRouter 格式),wait-req 按 session 过滤;陌生会话拒绝已关。
   识别 pi 压缩摘要标记（The conversation history before this point
   was compacted…）则放行。压缩摘要请求本身 msgs=2、tools 清空。
 - **用量估算**：usage 为估算非精确对账。prompt = 历史估算 + 平台基线

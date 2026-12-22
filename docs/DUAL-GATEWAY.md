@@ -40,6 +40,6 @@ AgentLine 与之对齐，同一个头贯穿 pi → newapi → 本地网关 → �
 
 ## 待验证
 
-- newapi 是否把 `x-session-id` 透传给渠道上游（8327/8319）：网关日志
+- newapi 已透传 `x-session-id`(2026-12-22 实测 source=x-session-id);复查方法:网关日志
   `local-inc` 的 `source` 字段可查，`x-session-id`=透传成功，
   `fingerprint`=被 newapi 剥掉，需在 newapi 侧开透传或改直连本地网关。

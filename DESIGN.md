@@ -22,7 +22,7 @@ CPA/CLIProxyAPI 式凭证代理。
 agent 读请求、处理 ──写 queue/<id>.resp.json──▶ 网关包装标准响应返回
 ```
 
-- 网关：纯标准库 Python，/v1/models + /v1/chat/completions，
+- 网关：TypeScript 零运行时依赖，/v1/models + /v1/chat/completions，
   支持 stream(SSE) 与 tool_calls 字段，Bearer token 可选。
 - 队列：文件队列，请求/回复各一个 JSON，天然持久、好调试。
 - 钩子：agent 平台的 wake/hook 机制（若有）——Bash 轮询脚本（0 token）发现条件

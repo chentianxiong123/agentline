@@ -1,4 +1,5 @@
 # 部署分类
-本地网关 meilan-phone1
-freepi 华为8318 本地8319
-muse VM8317
+- 本地网关 meilan-phone1:8327(new-api 渠道24,剥增量+透传 x-session-id)
+- freepi:华为桥 8318,ryzen 本地网关 8319(渠道25,手动启动无保活)
+- muse:VM 网关 8317(supervisor 巡检自恢复),接线员守队列
+- 代码先在 ryzen /mnt/shared/agentline 改测绿,再同步 VM/meilan 部署

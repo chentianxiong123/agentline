@@ -3,9 +3,9 @@
 把常驻 agent 接成 OpenAI 兼容端点（私人自用）。
 
 ## 组件
-- gateway/server.py：OpenAI 网关 :8317，请求落盘文件队列
-- gateway/wait_req.py：接线员阻塞等待+前缀缓存去重
-- gateway/agent_answer.py：list/show/partial/answer 写回
+- gateway-ts/src/server.ts：OpenAI 网关 :8317，请求落盘文件队列
+- gateway-ts/src/wait-req.ts：接线员按 session 无限阻塞+增量去重
+- gateway-ts/src/agent-answer.ts：answer/toolcalls 写回与客户端工具回调
 - 常驻接线员：fresh 旁聊循环 wait→answer；钩子兜底已禁用
 
 ## 操作
