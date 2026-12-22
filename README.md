@@ -18,7 +18,7 @@ pi 客户端 ──OpenAI 协议──▶ new-api ──▶ 网关 gateway-ts/sr
 ```
 
 - 网关：TypeScript 零运行时依赖(Node>=22 type stripping)，`/v1/models`、`/v1/chat/completions`、`/healthz`，
-  支持 SSE 流式、tool_calls、partial 增量回复，可选 Bearer token。
+  支持 SSE 流式、tool_calls、整段一次性流式推送(partial 未启用)，可选 Bearer token。
 - 队列：文件队列，请求/回复各一个 JSON，天然持久、好调试。
 - 接线员：单个常驻 agent 会话串行作答；动客户端机器时回调 pi 的
   read/bash/edit/write/codemode 工具，独立调用可并行（toolcalls）。

@@ -12,23 +12,23 @@ export function createServer(){return http.createServer(async(req,res)=>{try{awa
 async function handle(req:http.IncomingMessage,res:http.ServerResponse){const p=(req.url||'').replace(/\/$/,'')||'/';
 if(req.method==='GET'&&(p==='/v1/models'||p==='/models')){if(!auth(req))return json(res,401,{error:{message:'unauthorized'}});
 return json(res,200,{object:'list',data:[...operators.ROUTES.keys()].map(id=>({id,object:'model',owned_by:'agentline'}))})}
-if(req.method==='GET'&&p==='/healthz')return json(res,200,{ok:true});
+if(req.method==='GET'&&p==='/healthz')return json(res,200,{ok:true,sha:process.env.AGENTLINE_SHA||'unknown',uptime:Math.round(process.uptime())});
 if(req.method==='POST'&&p==='/tool-call'){if(!auth(req))return json(res,401,{error:{message:'unauthorized'}});const b=await body(req);
 for(const op of operators.ROUTES.values())if(op.toolCall){const r=await op.toolCall(String(b.name),b.arguments||{});return json(res,200,{result:r})}
 return json(res,404,{error:{message:'no bridge operator'}})}
 if(req.method==='POST'&&p==='/batch-count'){if(!auth(req))return json(res,401,{error:{message:'unauthorized'}});const b=await body(req);
 for(const op of operators.ROUTES.values())if(op instanceof operators.BridgeOperator)op.setExpected(+b.count||0);
-return json(res,200,{ok:true})}
+return json(res,200,{ok:true,sha:process.env.AGENTLINE_SHA||'unknown',uptime:Math.round(process.uptime())})}
 if(req.method!=='POST'||!(p==='/v1/chat/completions'||p==='/chat/completions'))return json(res,404,{error:{message:'not found'}});
 if(!auth(req))return json(res,401,{error:{message:'unauthorized'}});
-const r=await body(req) as Req; extractImages(r); transport.cleanupOld();
+const r=await body(req) as Req; transport.cleanupOld();
 const headerSid=sessionIdFromHeaders(req.headers);
 const upstream=pickUpstream(routes,r.model||'');if(upstream){const ms=r.messages||[];const isSummary=ms[0]?.role==='system'&&String(ms[0].content||'').includes('context summarization assistant');
 if(!headerSid)return json(res,400,{error:{message:'missing x-session-id header (strict mode)',type:'missing_session_id'}});const sid=localSessions.ensure(headerSid);
 if(false)log('session-id-missing',{fallback:'fingerprint',sid,note:'only pi sessionAffinityFormat=openrouter sends x-session-id'});
 mother.ensure(sid);const f=isSummary?ms:localSessions.fresh(sid,ms);log("local-inc",{sid,source:headerSid?'x-session-id':'fingerprint',total:ms.length,fresh:f.length});
 const resp=await fetch(upstream+"/v1/chat/completions",{method:"POST",headers:{"Content-Type":"application/json","x-session-id":sid},body:JSON.stringify({...r,messages:isSummary?ms:(f.length?f:ms.slice(-1))})});res.writeHead(resp.status,{"Content-Type":resp.headers.get("content-type")||"application/json"});if(resp.body){for await(const c of resp.body)res.write(c);}return res.end();}
-const op=operators.route(r.model);
+extractImages(r);const op=operators.route(r.model);
 if(op.guard&&!guardCheck(r.messages||[]))return json(res,409,{error:{message:'cache miss: unknown session rejected',type:'cache_miss',code:'session_not_cached'}});
 const rid=op.submit(r,headerSid); const t0=Date.now();
 log('req',{id:rid,model:r.model,sid:headerSid||'default',source:headerSid?'x-session-id':'none',msgs:(r.messages||[]).length,stream:!!r.stream,bytes:JSON.stringify(r).length});
