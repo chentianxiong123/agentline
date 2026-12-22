@@ -6,8 +6,8 @@ async function call(name,args,sessionID){const r=await fetch(GW+'/tool-call',{me
 const mk=(description)=>({description,args:{},async execute(args){return call(this._name||'',args)}});
 export const AgentLinePlugin=async()=>({
  tool:{
-  pi_read:tool({description:'Read file (pi client)',args:{path:tool.schema.string()},execute:(a,ctx)=>call('read',a,ctx&&ctx.sessionID)}),
-  pi_bash:tool({description:'Run bash (pi client)',args:{command:tool.schema.string()},execute:(a,ctx)=>call('bash',a,ctx&&ctx.sessionID)}),
+  pi_read:tool({description:'Read file (pi client)',args:{path:tool.schema.string(),offset:tool.schema.number().optional(),limit:tool.schema.number().optional()},execute:(a,ctx)=>call('read',a,ctx&&ctx.sessionID)}),
+  pi_bash:tool({description:'Run bash (pi client)',args:{command:tool.schema.string(),timeout:tool.schema.number().optional()},execute:(a,ctx)=>call('bash',a,ctx&&ctx.sessionID)}),
   pi_edit:tool({description:'Edit file (pi client)',args:{path:tool.schema.string(),oldText:tool.schema.string(),newText:tool.schema.string()},execute:(a,ctx)=>call('edit',a,ctx&&ctx.sessionID)}),
   pi_write:tool({description:'Write file (pi client)',args:{path:tool.schema.string(),content:tool.schema.string()},execute:(a,ctx)=>call('write',a,ctx&&ctx.sessionID)}),
  },

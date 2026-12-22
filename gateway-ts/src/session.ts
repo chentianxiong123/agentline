@@ -25,7 +25,7 @@ export class SessionStore{
     if(s.seen.size===0){const body=msgs.filter(m=>m.role!=='system');let best='';let bestHits=0;
       for(const [oid,os] of this.sessions){if(oid===id)continue;const hits=body.filter(m=>os.seen.has(msgHash(m))).length;if(hits>bestHits){bestHits=hits;best=oid;}}
       if(best&&bestHits>=Math.max(3,Math.ceil(body.length/2)))for(const [h,t] of this.sessions.get(best)!.seen)s.seen.set(h,t);}
-    for(const [h,t] of s.seen)if(now-t>7*864e5)s.seen.delete(h);
+    for(const [h,t] of s.seen)if(now-t>7*864e5)s.seen.delete(h);const cap=+(process.env.AGENTLINE_SEEN_CAP||5000);if(s.seen.size>cap){const sorted=[...s.seen].sort((a,b)=>a[1]-b[1]);for(const [h] of sorted.slice(0,s.seen.size-cap))s.seen.delete(h)}
     const out:Msg[]=[];
     for(const m of msgs){const h=msgHash(m);if(!s.seen.has(h))out.push(m);s.seen.set(h,now);}
     this.save(); return out;}
