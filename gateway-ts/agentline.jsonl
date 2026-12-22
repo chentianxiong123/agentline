@@ -1,0 +1,4 @@
+{"id":"16888f6d7c9f4080","model":"agentline/deepseek-v4-flash","sid":"probe-freepi-1","source":"x-session-id","msgs":1,"stream":false,"bytes":90,"event":"req","ts":1797923232.344}
+{"id":"16888f6d7c9f4080","wait_s":6.498,"chars":2,"event":"resp","ts":1797923238.841}
+{"id":"067eeb10e50f4f25","model":"agentline/deepseek-v4-flash","sid":"probe-freepi-2","source":"x-session-id","msgs":1,"stream":false,"bytes":93,"event":"req","ts":1797924413.593}
+{"id":"067eeb10e50f4f25","wait_s":3.014,"chars":8,"event":"resp","ts":1797924416.607}

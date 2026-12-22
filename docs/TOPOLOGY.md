@@ -13,3 +13,7 @@ pi 客户端 -> new-api -> 客户端网关(客户端网关,唯一) -> 上游适�
 ## 落地
 - 客户端网关多路由:AGENTLINE_ROUTES=model=url,... 按模型分发;未配回退 AGENTLINE_UPSTREAM。
 - muse-spark-1.3 -> muse网关(VM);agentline/deepseek-v4-flash -> freepi 适配器。
+
+## 部署定版(2026-12-22)
+- meilan=本地服务器:客户端网关+freepi网关都部署在 meilan,setsid+supervisor.sh 30秒巡检,不用 systemd。
+- 华为机=freepi 的 VM(桥);muse VM=muse网关;ryzen=用户电脑,只开发不部署网关。
