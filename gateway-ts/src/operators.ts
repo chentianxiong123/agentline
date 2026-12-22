@@ -10,13 +10,11 @@ partial(rid:string){try{return fs.readFileSync(transport.partialPath(rid),'utf8'
 type Slot={resolve:(s:string)=>void};
 export class BridgeOperator implements Operator{guard=false;
 profile={platform_tokens:+(process.env.AGENTLINE_FREEPI_PLATFORM_TOKENS||12000),growth:false};
-url:string;done=new Map<string,Resp>();sessions=new SessionStore();batch:unknown[]=[];waiters:Slot[]=[];alias=new Map<string,string>();pendingRid='';batchT=0;expected=0;
+url:string;done=new Map<string,Resp>();sessions=new SessionStore();batch:unknown[]=[];waiters:Slot[]=[];pending=new Map<string,Slot>();alias=new Map<string,string>();pendingRid='';batchT=0;expected=0;
 constructor(url:string){this.url=url.replace(/\/$/,'')}
 submit(req:Req,sessionId?:string){const rid=crypto.randomUUID().replace(/-/g,'').slice(0,16);const msgs=req.messages||[];
 if(msgs.length&&msgs[msgs.length-1].role==='tool'){
-const results=msgs.filter(m=>m.role==='tool').map(m=>String(m.content||''));
-const w=this.waiters.splice(0); const tail=results.slice(-w.length);
-w.forEach((s,i)=>s.resolve(tail[i]||'')); if(this.pendingRid)this.alias.set(this.pendingRid,rid); return rid}
+for(const m of msgs.filter(m=>m.role==='tool')){const id=(m as any).tool_call_id;const slot=id&&this.pending.get(id);if(slot){slot.resolve(String(m.content||''));this.pending.delete(id)}else{const f=this.pending.entries().next();if(!f.done){f.value[1].resolve(String(m.content||''));this.pending.delete(f.value[0])}}} if(this.pendingRid)this.alias.set(this.pendingRid,rid); return rid}
 const sid=sessionId?this.sessions.ensure(sessionId):this.sessions.resolve(msgs); const fresh=this.sessions.fresh(sid,msgs).filter(m=>m.role==='user'||m.role==='system').map(m=>Array.isArray(m.content)?(m.content as any[]).map((x:any)=>String(x?.text||'')).join('\n'):String(m.content||''));
 const last=msgs[msgs.length-1]?.content; const prompt=fresh.length?fresh.join('\n'):(Array.isArray(last)?last.map((x:any)=>String(x?.text||'')).join('\n'):String(last||''));
 this.pendingRid=rid; fetch(this.url+'/prompt',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt,tools:req.tools,sessionId:sid})})
@@ -34,15 +32,15 @@ const v=this.done.get(rid); if(v){this.done.delete(rid);return v} const e=this.d
 partial(){return ''}
 toolCall(name:string,args:unknown){return new Promise<string>((resolve,reject)=>{
 const tc={id:'call_'+crypto.randomUUID().replace(/-/g,'').slice(0,12),type:'function',function:{name,arguments:JSON.stringify(args)}};
-if(!this.batch.length)this.batchT=Date.now(); this.batch.push(tc); this.waiters.push({resolve});
+if(!this.batch.length)this.batchT=Date.now(); this.batch.push(tc); this.waiters.push({resolve}); this.pending.set(tc.id,{resolve});
 const t=setTimeout(()=>reject(new Error('tool_call_timeout: '+name)),300000);t.unref()})}
 setExpected(n:number){this.expected=n}}
 
 export class DevecoOperator implements Operator{guard=false;
 profile={platform_tokens:21000,growth:false};
-url:string;done=new Map<string,Resp>();sessions=new SessionStore();ses=new Map<string,string>();batch:unknown[]=[];waiters:Slot[]=[];alias=new Map<string,string>();pendingRid='';batchT=0;expected=0;
+url:string;done=new Map<string,Resp>();sessions=new SessionStore();ses=new Map<string,string>();batch:unknown[]=[];waiters:Slot[]=[];pending=new Map<string,Slot>();alias=new Map<string,string>();pendingRid='';batchT=0;expected=0;
 constructor(url:string){this.url=url.replace(/\/$/,'')}
-submit(req:Req,sessionId?:string){const rid=crypto.randomUUID().replace(/-/g,'').slice(0,16);const msgs=req.messages||[];if(msgs.length&&msgs[msgs.length-1].role==='tool'){const results=msgs.filter(m=>m.role==='tool').map(m=>String(m.content||''));const w=this.waiters.splice(0);const tail=results.slice(-w.length);w.forEach((x,i)=>x.resolve(tail[i]||''));if(this.pendingRid)this.alias.set(this.pendingRid,rid);return rid}const sid=sessionId?this.sessions.ensure(sessionId):this.sessions.resolve(msgs);const fresh=this.sessions.fresh(sid,msgs).filter(m=>m.role==='user').map(m=>Array.isArray(m.content)?(m.content as any[]).map((x:any)=>String(x?.text||'')).join('\n'):String(m.content||''));const last=msgs[msgs.length-1]?.content;const prompt=fresh.length?fresh.join('\n'):(Array.isArray(last)?last.map((x:any)=>String(x?.text||'')).join('\n'):String(last||''));
+submit(req:Req,sessionId?:string){const rid=crypto.randomUUID().replace(/-/g,'').slice(0,16);const msgs=req.messages||[];if(msgs.length&&msgs[msgs.length-1].role==='tool'){for(const m of msgs.filter(m=>m.role==='tool')){const id=(m as any).tool_call_id;const slot=id&&this.pending.get(id);if(slot){slot.resolve(String(m.content||''));this.pending.delete(id)}else{const f=this.pending.entries().next();if(!f.done){f.value[1].resolve(String(m.content||''));this.pending.delete(f.value[0])}}}if(this.pendingRid)this.alias.set(this.pendingRid,rid);return rid}const sid=sessionId?this.sessions.ensure(sessionId):this.sessions.resolve(msgs);const fresh=this.sessions.fresh(sid,msgs).filter(m=>m.role==='user').map(m=>Array.isArray(m.content)?(m.content as any[]).map((x:any)=>String(x?.text||'')).join('\n'):String(m.content||''));const last=msgs[msgs.length-1]?.content;const prompt=fresh.length?fresh.join('\n'):(Array.isArray(last)?last.map((x:any)=>String(x?.text||'')).join('\n'):String(last||''));
 (async()=>{let ses=this.ses.get(sid);if(!ses){const r=await fetch(this.url+'/session',{method:'POST',headers:{'Content-Type':'application/json',authorization:'Bearer 123456'},body:'{}'});if(!r.ok)throw new Error('deveco_session_'+r.status);ses=(await r.json()).id;this.ses.set(sid,ses)}
 const r=await fetch(this.url+'/session/'+ses+'/message',{method:'POST',headers:{'Content-Type':'application/json',authorization:'Bearer 123456'},body:JSON.stringify({parts:[{type:'text',text:prompt}]})});
 if(!r.ok)throw new Error('deveco_msg_'+r.status+': '+(await r.text()));const j=await r.json();
@@ -51,7 +49,7 @@ const t=j.info?.tokens||{};const pt=(t.input||0)+(t.cache?.read||0)+(t.cache?.wr
 this.done.set(this.alias.get(rid)||rid,{content:text,usage:{prompt_tokens:pt,completion_tokens:t.output||0,total_tokens:pt+(t.output||0),prompt_tokens_details:{cached_tokens:t.cache?.read||0}}})})()
 .catch(e=>this.done.set(rid,{content:'',error:{message:String(e),code:'deveco_error'}}));
 return rid}
-poll(rid:string){if(this.batch.length&&(this.expected>0&&this.batch.length>=this.expected||Date.now()-this.batchT>500)){const b=this.batch.splice(0);this.expected=0;return{content:'',tool_calls:b}}const v=this.done.get(rid);if(v)this.done.delete(rid);return v||null} toolCall(name:string,args:unknown){return new Promise<string>((resolve,reject)=>{const tc={id:'call_'+crypto.randomUUID().replace(/-/g,'').slice(0,12),type:'function',function:{name,arguments:JSON.stringify(args)}};if(!this.batch.length)this.batchT=Date.now();this.batch.push(tc);this.waiters.push({resolve});const t=setTimeout(()=>reject(new Error('tool_call_timeout: '+name)),300000);t.unref()})} setExpected(n:number){this.expected=n}
+poll(rid:string){if(this.batch.length&&(this.expected>0&&this.batch.length>=this.expected||Date.now()-this.batchT>500)){const b=this.batch.splice(0);this.expected=0;return{content:'',tool_calls:b}}const v=this.done.get(rid);if(v)this.done.delete(rid);return v||null} toolCall(name:string,args:unknown){return new Promise<string>((resolve,reject)=>{const tc={id:'call_'+crypto.randomUUID().replace(/-/g,'').slice(0,12),type:'function',function:{name,arguments:JSON.stringify(args)}};if(!this.batch.length)this.batchT=Date.now();this.batch.push(tc);this.waiters.push({resolve});this.pending.set(tc.id,{resolve});const t=setTimeout(()=>reject(new Error('tool_call_timeout: '+name)),300000);t.unref()})} setExpected(n:number){this.expected=n}
 partial(){return ''}}
 export const ROUTES=new Map<string,Operator>();
 ROUTES.set(process.env.AGENTLINE_MODEL||'agentline-1',new QueueOperator());
