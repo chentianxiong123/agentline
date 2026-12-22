@@ -56,10 +56,10 @@ while (Date.now() < deadline) {
       const h = md5(String(m.role) + c);
       if (seen.has(h)) continue;
       seen.add(h); nw++;
-      console.log(m.role, ':', c.slice(0, 3000));
+      console.log(m.role, ':', c.slice(0, 30000));
     }
     if (nw === 0 && msgs.length) { const m = msgs[msgs.length - 1];
-      console.log('(历史已缓存，仅重复最后一条)', m.role, ':', textOf(m.content).slice(0, 3000)); }
+      console.log('(历史已缓存，仅重复最后一条)', m.role, ':', textOf(m.content).slice(0, 30000)); }
     writeFileSync(SEEN, JSON.stringify([...seen].sort()));
     appendFileSync(join(HOME, 'agentline.jsonl'), JSON.stringify({ event: 'pick', id: rid, msgs: msgs.length, cache_new: nw, cache_hit: msgs.length - nw, seen: seen.size, ts: Math.round(Date.now()) / 1000 }) + '\n');
     process.exit(0);
