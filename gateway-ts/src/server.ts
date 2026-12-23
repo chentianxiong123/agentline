@@ -52,4 +52,4 @@ if(resp){if(resp.error)return json(res,502,{error:resp.error});log('resp',{id:ri
 return json(res,200,protocol.completion(rid,r,resp,op.profile))}
 await sleep(50)}
 log('timeout',{id:rid});json(res,504,{error:{message:'agent timeout: request queued, agent not awake'}})}
-if(process.argv[1]&&import.meta.url===new URL('file://'+process.argv[1]).href)createServer().listen(PORT,'0.0.0.0',()=>console.log(`agentline gateway-ts on 0.0.0.0:${PORT}, queue=${QUEUE}`));
+if(process.argv[1]&&import.meta.url===new URL('file://'+process.argv[1]).href){const srv=createServer();srv.listen(PORT,'0.0.0.0',()=>console.log('agentline gateway-ts on 0.0.0.0:'+PORT+', queue='+QUEUE));for(const sig of ['SIGTERM','SIGINT'])process.on(sig,()=>{srv.close(()=>process.exit(0));setTimeout(()=>process.exit(0),120000).unref()})}
