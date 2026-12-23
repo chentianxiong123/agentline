@@ -35,10 +35,8 @@ pi ──OpenAI 协议──▶ new-api(渠道24) ──▶ 客户端网关(meil
 - **会话隔离**：x-session-id 绑会话(只适配 pi OpenRouter 格式),wait-req 按 session 过滤;陌生会话拒绝已关。
   识别 pi 压缩摘要标记（The conversation history before this point
   was compacted…）则放行。压缩摘要请求本身 msgs=2、tools 清空。
-- **用量估算**：usage 为估算非精确对账。prompt = 历史估算 + 平台基线
-  + 接线员增长累计 + 工具轮次加成；completion 含 tool_calls 参数文本
-  （否则工具轮记 1 token）。接线员每条 answer 自报 AGENTLINE_ROUNDS
-  （纯聊天 2，每多一次工具 +1）。
+- **用量全假**：真实用量不可测（平台上下文/远端压缩黑盒），放弃估算。固定节奏每轮 +8000，约100轮涨到最大上下文(1M)80%，下轮假压缩回落5%，锯齿循环。见 docs/USAGE.md。
+- **压缩拦截**：pi 压缩请求双特征识别（summarization system + 摘要提示词，覆盖首次/更新/turn-prefix），网关拦截回空摘要，pi 本地瘦身、对话不断、摘要不污染；压缩后 seen 自清空只转发最新一条。真压缩永远不管，远端自压缩是平台自己的事。
 - **包体积敏感**：pi 每轮全量重发历史，历史图片 base64 是头号税
   （实测 7 图 628KB）；压缩只摘要旧文本、保留近期图片。保持图片
   能力关闭或新开会话可显著降首字延迟。
@@ -61,6 +59,7 @@ echo '[{...},{...}]' | node gateway-ts/src/agent-answer.ts toolcalls <id>
 - 单接线员无兜底，挂了需主 agent 重新派；上下文随会话增长，
   适时换新接线员或客户端压缩。
 - 延迟 = 传输 + 推理 + 工具轮次，秒级起步，非实时模型。
-- usage 只能估算，平台不暴露精确单轮 token。
+- usage 全假固定节奏，非真实用量。
+- 网关重启/VM换机窗口在飞流会断（Stream ended without finish_reason），优雅退出只救 SIGTERM。
 
 设计细节见 DESIGN.md，探索记录见 EXPLORATION.md，接线员守则见 SKILL.md。
