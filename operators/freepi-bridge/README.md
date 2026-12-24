@@ -28,3 +28,16 @@ before_agent_start 钩子可替换/追加 systemPrompt、setActiveTools
 
 ## 网关侧
 meilan freepi网关 8328:AGENTLINE_PORT=8328 AGENTLINE_FREEPI_URL=http://192.168.31.253:8318,模型 agentline/deepseek-v4-flash,动态客户端工具透传。
+
+## Runaway loop pause（必须关）
+
+free-pi 内置防失控熔断（源码 github.com/dennisonbertram/free-pi-cli
+`src/loop-guard.ts`）：连续 40 轮无真人输入、或 3 次自动压缩无真人
+输入就暂停弹 Continue/Stop。经 AgentLine 发的消息不算真人输入，
+长任务干满 40 轮会停在弹窗，pi 侧表现为一直等待模型（2026-12-24 实测）。
+
+关法：启动环境变量 `FREEPI_NO_LOOP_GUARD=1` 全部关掉；
+或 `FREEPI_MAX_AUTONOMOUS_TURNS` / `FREEPI_MAX_AUTONOMOUS_COMPACTIONS`
+调阈值（<=0 或 off 关闭单项）。华为机启动脚本 `/tmp/start-freepi.sh`
+已加 `export FREEPI_NO_LOOP_GUARD=1`。已弹出的会话选
+Continue without pausing this session 可会话级放行。
