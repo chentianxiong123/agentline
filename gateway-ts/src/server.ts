@@ -34,7 +34,7 @@ const rid=op.submit(r,headerSid); const t0=Date.now();
 log('req',{id:rid,model:r.model,sid:headerSid||'default',source:headerSid?'x-session-id':'none',msgs:(r.messages||[]).length,stream:!!r.stream,bytes:JSON.stringify(r).length});
 if(r.stream){res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-cache'});
 const send=(o:unknown)=>res.write('data: '+JSON.stringify(o)+'\n\n');
-send(protocol.chunk(rid,r,{role:'assistant',content:''})); let sent=0;
+send(protocol.chunk(rid,r,{role:'assistant',content:''})); let sent=0; let lastBeat=Date.now();
 while(Date.now()-t0<TIMEOUT*1000){const txt=op.partial(rid);
 if(txt.length>sent){send(protocol.chunk(rid,r,{content:txt.slice(sent)}));sent=txt.length}
 const resp=op.poll(rid);
@@ -45,7 +45,7 @@ if(resp.tool_calls)send(protocol.chunk(rid,r,{tool_calls:(resp.tool_calls as unk
 send(protocol.chunk(rid,r,{},resp.tool_calls?'tool_calls':'stop'));
 if(r.stream_options?.include_usage!==false)send(protocol.usageChunk(rid,r,resp,op.profile));
 res.end('data: [DONE]\n\n');return}
-await sleep(50)}
+if(Date.now()-lastBeat>15000){res.write(': heartbeat\n\n');lastBeat=Date.now()} await sleep(50)}
 send(protocol.chunk(rid,r,{},'stop'));res.end('data: [DONE]\n\n');return}
 while(Date.now()-t0<TIMEOUT*1000){const resp=op.poll(rid);
 if(resp){if(resp.error)return json(res,502,{error:resp.error});log('resp',{id:rid,wait_s:+((Date.now()-t0)/1000).toFixed(3),chars:(resp.content||'').length});
