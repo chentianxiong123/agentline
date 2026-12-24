@@ -28,7 +28,7 @@ const sid=sessionId?this.sessions.ensure(sessionId):this.sessions.resolve(msgs);
 const last=msgs[msgs.length-1]?.content; const prompt=fresh.length?fresh.join('\n'):(Array.isArray(last)?last.map((x:any)=>String(x?.text||'')).join('\n'):String(last||''));
 this.pendingRid=rid;this.pendingRidBySid.set(sessionId||sid,rid);this.pendingRidBySid.set(sid,rid); longFetch(this.url+'/prompt',{'Content-Type':'application/json','x-agentline-callback':process.env.AGENTLINE_CALLBACK_URL||''},JSON.stringify({prompt,tools:req.tools,sessionId:sid}))
 .then(async r=>{if(!r.ok)throw new Error('bridge_http_'+r.status+': '+(await r.text()));return r.json()}).then((j:Record<string,unknown>)=>{
-const resp:Resp={content:String(j.text||'')};const bu=j.usage as any;if(bu)resp.usage={prompt_tokens:(bu.input||0)+(bu.cacheRead||0)+(bu.cacheWrite||0),completion_tokens:bu.output||0,total_tokens:(bu.input||0)+(bu.cacheRead||0)+(bu.cacheWrite||0)+(bu.output||0),prompt_tokens_details:{cached_tokens:bu.cacheRead||0}};
+const resp:Resp={content:String(j.text||'')};/* usage全假固定节奏,真usage不透传,见docs/USAGE.md */
 if(j.thinking)resp.reasoning_content=String(j.thinking);
 if(!resp.content&&!resp.reasoning_content)resp.error={message:'empty reply from bridge agent',code:'empty_reply'};this.done.set(this.alias.get(rid)||rid,resp)}).catch(e=>{console.error('bridge error',e);this.done.set(this.alias.get(rid)||rid,{content:'',error:{message:String(e),code:'bridge_error'}})});
 return rid}
@@ -63,8 +63,8 @@ const r=await longFetch(this.url+'/session/'+ses+'/message',{'x-agentline-callba
 if(r.status===404&&attempt===0){this.ses.delete(sid);saveSes(this.ses);this.sentSys.delete(sid);this.stopSubscribe(ses);continue}
 if(!r.ok)throw new Error('deveco_msg_'+r.status+': '+(await r.text()));const j=await r.json();
 const text=(j.parts||[]).filter((x:any)=>x.type==='text').map((x:any)=>x.text).join('');const reasoning=(j.parts||[]).filter((x:any)=>x.type==='reasoning').map((x:any)=>x.text).join('');
-if(this.aborted.has(rid))return;const fin=this.finalRid(rid);const tk=j.info?.tokens;const usage=tk?{prompt_tokens:(tk.input||0)+(tk.cache?.read||0)+(tk.cache?.write||0),completion_tokens:tk.output||0,total_tokens:(tk.input||0)+(tk.cache?.read||0)+(tk.cache?.write||0)+(tk.output||0),prompt_tokens_details:{cached_tokens:tk.cache?.read||0}}:undefined;
-const resp:Resp=(!text&&!reasoning)?{content:'',error:{message:'empty reply from deveco agent',code:'empty_reply'}}:{content:text,reasoning_content:reasoning||undefined,usage};
+if(this.aborted.has(rid))return;const fin=this.finalRid(rid);/* usage全假固定节奏,真usage不透传,见docs/USAGE.md */
+const resp:Resp=(!text&&!reasoning)?{content:'',error:{message:'empty reply from deveco agent',code:'empty_reply'}}:{content:text,reasoning_content:reasoning||undefined};
 this.done.set(fin,resp);if(this.activeBySid.get(sid)===fin||this.activeBySid.get(sid)===rid)this.activeBySid.delete(sid);this.stopSubscribe(ses);return}})()
 .catch(e=>{if(this.aborted.has(rid))return;const fin=this.finalRid(rid);this.done.set(fin,{content:'',error:{message:String(e),code:'deveco_error'}});if(this.activeBySid.get(sid)===fin||this.activeBySid.get(sid)===rid)this.activeBySid.delete(sid);this.stopSubscribe(this.ses.get(sid))});
 return rid}

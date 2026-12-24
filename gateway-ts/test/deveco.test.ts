@@ -20,7 +20,7 @@ assert.equal(m.calls[0].headers['x-agentline-session'],'sid1');assert.ok(m.calls
 assert.equal(m.calls[1].url,'/session/ses_1/message');assert.equal(m.calls[1].body.agent,'agentline');
 assert.match(m.calls[1].body.parts[0].text,/pi client system state/);assert.match(m.calls[1].body.parts[0].text,/cwd=\/x/);
 const r=op.poll(rid) as any;assert.equal(r.content,'hi');assert.equal(r.reasoning_content,'th');
-assert.deepEqual(r.usage,{prompt_tokens:17,completion_tokens:3,total_tokens:20,prompt_tokens_details:{cached_tokens:5}});m.close()});
+assert.equal(r.usage,undefined);m.close()});
 test('deveco system state只发一次+会话复用',async()=>{const m=await mockDeveco();const op=new DevecoOperator(m.url);
 op.submit({messages:[{role:'system',content:'s'},{role:'user',content:'a'}]},'sid2');await sleep(80);
 op.submit({messages:[{role:'system',content:'s'},{role:'user',content:'a'},{role:'assistant',content:'hi'},{role:'user',content:'b'}]},'sid2');await sleep(80);

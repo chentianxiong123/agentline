@@ -18,10 +18,10 @@ test('哈希不碰撞role不同',async()=>{const m=await mockBridge(()=>({text:'
 op.submit({messages:[{role:'assistant',content:'same'}]});await sleep(30);
 op.submit({messages:[{role:'assistant',content:'same'},{role:'user',content:'same'}]});await sleep(30);
 assert.equal(m.prompts[1],'same');m.close()});
-test('真实usage转换+thinking',async()=>{const m=await mockBridge(()=>({text:'hi',thinking:'th',usage:{input:10,cacheRead:5,cacheWrite:2,output:3}}));
+test('真usage不透传全假节奏+thinking',async()=>{const m=await mockBridge(()=>({text:'hi',thinking:'th',usage:{input:10,cacheRead:5,cacheWrite:2,output:3}}));
 const op=new BridgeOperator(m.url);const rid=op.submit({messages:[{role:'user',content:'q'}]});await sleep(50);
 const r=op.poll(rid) as any;assert.equal(r.reasoning_content,'th');
-assert.deepEqual(r.usage,{prompt_tokens:17,completion_tokens:3,total_tokens:20,prompt_tokens_details:{cached_tokens:5}});m.close()});
+assert.equal(r.usage,undefined);m.close()});
 test('批次expected打包+工具结果释放',async()=>{const op=new BridgeOperator('http://127.0.0.1:1');op.setExpected(2);
 const p1=op.toolCall('bash',{command:'a'});const p2=op.toolCall('bash',{command:'b'});
 const batch=op.poll('x') as any;assert.equal(batch.tool_calls.length,2);assert.equal(batch.tool_calls[0].function.name,'bash');
