@@ -41,7 +41,7 @@ while(Date.now()-t0<TIMEOUT*1000){const rt=(op as any).partialReasoning?String((
 if(txt.length>sent){send(protocol.chunk(rid,r,{content:txt.slice(sent)}));sent=txt.length}
 const resp=op.poll(rid);
 if(resp){if(resp.error){log('resp-error',{id:rid,wait_s:+((Date.now()-t0)/1000).toFixed(3),error:resp.error,stream:true});send({error:resp.error});res.end('data: [DONE]\n\n');return}const content=resp.content||'';
-const fr=String(resp.reasoning_content||'');if(fr&&!content&&!sentR)send(protocol.chunk(rid,r,{content:fr}));else if(fr.length>sentR)send(protocol.chunk(rid,r,{reasoning_content:fr.slice(sentR)}));if(content.length>sent)send(protocol.chunk(rid,r,{content:content.slice(sent)}));
+const fr=String(resp.reasoning_content||'');if(fr.length>sentR)send(protocol.chunk(rid,r,{reasoning_content:fr.slice(sentR)}));if(content.length>sent)send(protocol.chunk(rid,r,{content:content.slice(sent)}));
 log('resp',{id:rid,wait_s:+((Date.now()-t0)/1000).toFixed(3),chars:content.length,stream:true});
 if(resp.tool_calls)send(protocol.chunk(rid,r,{tool_calls:(resp.tool_calls as unknown[]).map((tc,i)=>({index:i,...(tc as object)}))}));
 send(protocol.chunk(rid,r,{},resp.tool_calls?'tool_calls':'stop'));
