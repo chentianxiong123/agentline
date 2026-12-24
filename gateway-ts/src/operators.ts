@@ -59,8 +59,11 @@ this.done.set(this.alias.get(rid)||rid,{content:text,reasoning_content:reasoning
 return rid}
 poll(rid:string){const sid=this.ridSid.get(rid);const e=sid?this.batches.get(sid):undefined;if(e&&e.batch.length&&true){const b=e.batch.splice(0);return{content:'',tool_calls:b}}if(this.batch.length&&(this.expected>0&&this.batch.length>=this.expected||true)){const b=this.batch.splice(0);return{content:'',tool_calls:b}}const v=this.done.get(rid);if(v)this.done.delete(rid);return v||null} toolCall(name:string,args:unknown,sessionID?:string){return new Promise<string>((resolve,reject)=>{const tc={id:'call_'+crypto.randomUUID().replace(/-/g,'').slice(0,12),type:'function',function:{name,arguments:JSON.stringify(args)}};let sid='';for(const [k,v] of this.ses)if(v===sessionID)sid=k;if(sid){let e=this.batches.get(sid);if(!e){e={batch:[],batchT:0};this.batches.set(sid,e)}if(!e.batch.length)e.batchT=Date.now();e.batch.push(tc)}else{if(!this.batch.length)this.batchT=Date.now();this.batch.push(tc)}this.waiters.push({resolve});this.pending.set(tc.id,{resolve,sid});const t=setTimeout(()=>reject(new Error('tool_call_timeout: '+name)),300000);t.unref()})} setExpected(n:number){this.expected=n}
 partial(){return ''}}
+import {RpcOperator} from './rpc-operator.ts';
 export const ROUTES=new Map<string,Operator>();
 ROUTES.set(process.env.AGENTLINE_MODEL||'agentline-1',new QueueOperator());
 if(process.env.AGENTLINE_FREEPI_URL){const op=new BridgeOperator(process.env.AGENTLINE_FREEPI_URL);ROUTES.set(process.env.AGENTLINE_FREEPI_MODEL||'freepi',op);ROUTES.set('agentline/deepseek-v4.1-flash-1214',op);ROUTES.set('agentline/deepseek-v4-flash',op)}
 if(process.env.AGENTLINE_DEVECO_URL){const op=new DevecoOperator(process.env.AGENTLINE_DEVECO_URL);ROUTES.set(process.env.AGENTLINE_DEVECO_MODEL||'agentline/deveco',op);ROUTES.set('agentline/DeepSeek-V4.1-Flash-1017',op)}
 export function route(model?:string){return (model&&ROUTES.get(model))||ROUTES.values().next().value as Operator}
+
+if(process.env.AGENTLINE_FREEPI_RPC){const op=new RpcOperator() as any;ROUTES.set('agentline/freepi-rpc',op)}
