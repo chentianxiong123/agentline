@@ -20,6 +20,7 @@ url:string;done=new Map<string,Resp>();sessions=new SessionStore();batch:unknown
 constructor(url:string){this.url=url.replace(/\/$/,'')}
 partialReasoning(rid:string){return this.reasoning.get(rid)||''}
 pushReasoning(delta:string){if(this.pendingRid&&delta)this.reasoning.set(this.pendingRid,(this.reasoning.get(this.pendingRid)||'')+delta)}
+textPartial=new Map<string,string>();partial(rid:string){return this.textPartial.get(rid)||''}pushText(delta:string){if(this.pendingRid&&delta)this.textPartial.set(this.pendingRid,(this.textPartial.get(this.pendingRid)||'')+delta)}abort(){this.batch=[]}
 submit(req:Req,sessionId?:string){const rid=crypto.randomUUID().replace(/-/g,'').slice(0,16);const msgs=req.messages||[];
 if(msgs.length&&msgs[msgs.length-1].role==='tool'){
 for(const m of msgs.filter(m=>m.role==='tool')){const id=(m as any).tool_call_id;const slot=id&&this.pending.get(id);if(slot){slot.resolve(String(m.content||''));this.pending.delete(id)}else{for(const [k,v] of this.pending){if(!v.sid||!sessionId||v.sid===sessionId){v.resolve(String(m.content||''));this.pending.delete(k);break}}}} const pr=sessionId?this.pendingRidBySid.get(sessionId):this.pendingRid; if(pr)this.alias.set(pr,rid); return rid}

@@ -16,6 +16,7 @@ if(req.method==='GET'&&p==='/healthz')return json(res,200,{ok:true,sha:process.e
 if(req.method==='POST'&&p==='/tool-call'){/* LAN bridge callback: freepi bridge sends no token, deveco sends token; chat endpoint stays authed */const b=await body(req);
 for(const op of operators.ROUTES.values())if(op.toolCall){const r=await op.toolCall(String(b.name),b.arguments||{},b.sessionID);return json(res,200,{result:r})}
 return json(res,404,{error:{message:'no bridge operator'}})}
+if(req.method==='POST'&&p==='/text-partial'){const b=await body(req);for(const op of operators.ROUTES.values())if(op instanceof operators.BridgeOperator)op.pushText(String(b.delta||''));return json(res,200,{ok:true})}
 if(req.method==='POST'&&p==='/reasoning-partial'){const b=await body(req);for(const op of operators.ROUTES.values())if(op instanceof operators.BridgeOperator)op.pushReasoning(String(b.delta||''));return json(res,200,{ok:true})}
 if(req.method==='POST'&&p==='/batch-count'){/* LAN bridge callback, see tool-call */const b=await body(req);
 for(const op of operators.ROUTES.values())if(op instanceof operators.BridgeOperator)op.setExpected(+b.count||0);
