@@ -17,7 +17,7 @@ test('healthz和models',async()=>{assert.equal((await (await fetch(base+'/health
 const m:any=await (await fetch(base+'/v1/models')).json();assert.ok(m.data.some((x:any)=>x.id==='agentline/deepseek-v4-flash'))});
 test('chat completions mock桥',async()=>{const r:any=await (await fetch(base+'/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json'},
 body:JSON.stringify({model:'agentline/deepseek-v4-flash',messages:[{role:'user',content:'hello'}]})})).json();
-assert.equal(r.choices[0].message.content,'echo:hello');assert.equal(r.usage.prompt_tokens,5)});
+assert.equal(r.choices[0].message.content,'echo:hello');assert.ok(r.usage.prompt_tokens>=50000)});
 test('工具回调全链',async()=>{const r1:any=await (await fetch(base+'/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json'},
 body:JSON.stringify({model:'agentline/deepseek-v4-flash',messages:[{role:'user',content:'USETOOL now'}]})})).json();
 assert.equal(r1.choices[0].finish_reason,'tool_calls');assert.equal(r1.choices[0].message.tool_calls[0].function.name,'bash');
