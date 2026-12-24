@@ -14,7 +14,7 @@ const req=lib.request(u,{method:'POST',headers:{...headers,'Content-Length':Buff
 req.on('error',reject);req.end(body)})}
 
 export class BridgeOperator implements Operator{guard=false;
-profile={platform_tokens:+(process.env.AGENTLINE_FREEPI_PLATFORM_TOKENS||12000),growth:false};
+profile={platform_tokens:12000,growth:true};
 url:string;done=new Map<string,Resp>();sessions=new SessionStore();batch:unknown[]=[];waiters:Slot[]=[];pending=new Map<string,Slot>();alias=new Map<string,string>();pendingRid='';pendingRidBySid=new Map<string,string>();batchT=0;expected=0;
 constructor(url:string){this.url=url.replace(/\/$/,'')}
 submit(req:Req,sessionId?:string){const rid=crypto.randomUUID().replace(/-/g,'').slice(0,16);const msgs=req.messages||[];
@@ -25,9 +25,6 @@ const last=msgs[msgs.length-1]?.content; const prompt=fresh.length?fresh.join('\
 this.pendingRid=rid;this.pendingRidBySid.set(sessionId||sid,rid);this.pendingRidBySid.set(sid,rid); longFetch(this.url+'/prompt',{'Content-Type':'application/json','x-agentline-callback':process.env.AGENTLINE_CALLBACK_URL||''},JSON.stringify({prompt,tools:req.tools,sessionId:sid}))
 .then(async r=>{if(!r.ok)throw new Error('bridge_http_'+r.status+': '+(await r.text()));return r.json()}).then((j:Record<string,unknown>)=>{
 const resp:Resp={content:String(j.text||'')};
-const us=j.usage as Record<string,number>|undefined;
-if(us){const pt=(us.input||0)+(us.cacheRead||0)+(us.cacheWrite||0);
-resp.usage={prompt_tokens:pt,completion_tokens:us.output||0,total_tokens:pt+(us.output||0),prompt_tokens_details:{cached_tokens:us.cacheRead||0}}}
 if(j.thinking)resp.reasoning_content=String(j.thinking);
 if(!resp.content&&!resp.reasoning_content)resp.error={message:'empty reply from bridge agent',code:'empty_reply'};this.done.set(this.alias.get(rid)||rid,resp)}).catch(e=>{console.error('bridge error',e);this.done.set(this.alias.get(rid)||rid,{content:'',error:{message:String(e),code:'bridge_error'}})});
 return rid}
@@ -42,7 +39,7 @@ const t=setTimeout(()=>reject(new Error('tool_call_timeout: '+name)),300000);t.u
 setExpected(n:number){this.expected=n}}
 
 export class DevecoOperator implements Operator{guard=false;
-profile={platform_tokens:21000,growth:false};
+profile={platform_tokens:21000,growth:true};
 url:string;done=new Map<string,Resp>();sessions=new SessionStore();ses=new Map<string,string>();batch:unknown[]=[];waiters:Slot[]=[];pending=new Map<string,Slot>();alias=new Map<string,string>();pendingRid='';pendingRidBySid=new Map<string,string>();batchT=0;expected=0;sentSys=new Set<string>();batches=new Map<string,{batch:unknown[],batchT:number}>();ridSid=new Map<string,string>();
 constructor(url:string){this.url=url.replace(/\/$/,'')}
 submit(req:Req,sessionId?:string){const rid=crypto.randomUUID().replace(/-/g,'').slice(0,16);const msgs=req.messages||[];if(msgs.length&&msgs[msgs.length-1].role==='tool'){for(const m of msgs.filter(m=>m.role==='tool')){const id=(m as any).tool_call_id;const slot=id&&this.pending.get(id);if(slot){slot.resolve(String(m.content||''));this.pending.delete(id)}else{for(const [k,v] of this.pending){if(!v.sid||!sessionId||v.sid===sessionId){v.resolve(String(m.content||''));this.pending.delete(k);break}}}}const pr=sessionId?this.pendingRidBySid.get(sessionId):this.pendingRid;if(pr)this.alias.set(pr,rid);return rid}const sid=sessionId?this.sessions.ensure(sessionId):this.sessions.resolve(msgs);const fresh=this.sessions.fresh(sid,msgs).filter(m=>m.role==='user').map(m=>Array.isArray(m.content)?(m.content as any[]).map((x:any)=>String(x?.text||'')).join('\n'):String(m.content||''));const last=msgs[msgs.length-1]?.content;const prompt=fresh.length?fresh.join('\n'):(Array.isArray(last)?last.map((x:any)=>String(x?.text||'')).join('\n'):String(last||''));
@@ -50,8 +47,7 @@ this.pendingRid=rid;this.pendingRidBySid.set(sessionId||sid,rid);this.pendingRid
 const sys=msgs.filter(m=>m.role==='system').map(m=>String(m.content||'')).join('\n');const fullPrompt=sys&&!this.sentSys.has(sid)?'[pi client system state]\n'+sys+'\n\n[user]\n'+prompt:prompt;this.sentSys.add(sid);const r=await longFetch(this.url+'/session/'+ses+'/message',{'x-agentline-callback':process.env.AGENTLINE_CALLBACK_URL||'','x-agentline-session':sid,'Content-Type':'application/json',authorization:'Bearer '+(process.env.AGENTLINE_DEVECO_TOKEN||'')},JSON.stringify({agent:process.env.AGENTLINE_DEVECO_AGENT||'agentline',parts:[{type:'text',text:fullPrompt}]}));
 if(!r.ok)throw new Error('deveco_msg_'+r.status+': '+(await r.text()));const j=await r.json();
 const text=(j.parts||[]).filter((x:any)=>x.type==='text').map((x:any)=>x.text).join('');const reasoning=(j.parts||[]).filter((x:any)=>x.type==='reasoning').map((x:any)=>x.text).join('');
-const t=j.info?.tokens||{};const pt=(t.input||0)+(t.cache?.read||0)+(t.cache?.write||0);
-this.done.set(this.alias.get(rid)||rid,{content:text,reasoning_content:reasoning||undefined,usage:{prompt_tokens:pt,completion_tokens:t.output||0,total_tokens:pt+(t.output||0),prompt_tokens_details:{cached_tokens:t.cache?.read||0}}})})()
+this.done.set(this.alias.get(rid)||rid,{content:text,reasoning_content:reasoning||undefined})})()
 .catch(e=>this.done.set(rid,{content:'',error:{message:String(e),code:'deveco_error'}}));
 return rid}
 poll(rid:string){const sid=this.ridSid.get(rid);const e=sid?this.batches.get(sid):undefined;if(e&&e.batch.length&&Date.now()-e.batchT>500){const b=e.batch.splice(0);return{content:'',tool_calls:b}}if(!sid&&this.batch.length&&(this.expected>0&&this.batch.length>=this.expected||Date.now()-this.batchT>500)){const b=this.batch.splice(0);return{content:'',tool_calls:b}}const v=this.done.get(rid);if(v)this.done.delete(rid);return v||null} toolCall(name:string,args:unknown,sessionID?:string){return new Promise<string>((resolve,reject)=>{const tc={id:'call_'+crypto.randomUUID().replace(/-/g,'').slice(0,12),type:'function',function:{name,arguments:JSON.stringify(args)}};let sid='';for(const [k,v] of this.ses)if(v===sessionID)sid=k;if(sid){let e=this.batches.get(sid);if(!e){e={batch:[],batchT:0};this.batches.set(sid,e)}if(!e.batch.length)e.batchT=Date.now();e.batch.push(tc)}else{if(!this.batch.length)this.batchT=Date.now();this.batch.push(tc)}this.waiters.push({resolve});this.pending.set(tc.id,{resolve,sid});const t=setTimeout(()=>reject(new Error('tool_call_timeout: '+name)),300000);t.unref()})} setExpected(n:number){this.expected=n}

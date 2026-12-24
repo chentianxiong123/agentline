@@ -7,6 +7,7 @@ export const FAKE_MAX=1000000,FAKE_CAP=800000,FAKE_FLOOR=50000,FAKE_STEP=8000;
 export function usage(req:Req,content:string,rounds=2,extra='',profile:Profile={}){
 const ct=est(content)+(extra?est(extra):0);let cur=FAKE_FLOOR;
 if(profile.growth!==false){try{cur=JSON.parse(fs.readFileSync(GROWTHF,'utf8')).tokens||FAKE_FLOOR}catch(e){if((e as NodeJS.ErrnoException).code!=='ENOENT')throw e}
-cur=Math.min(Math.max(cur,FAKE_FLOOR),FAKE_CAP);
-fs.writeFileSync(GROWTHF,JSON.stringify({tokens:cur>=FAKE_CAP?FAKE_FLOOR:Math.min(cur+FAKE_STEP,FAKE_CAP)}))}
+cur=Math.min(Math.max(cur,FAKE_FLOOR),FAKE_CAP);cur+=Math.floor(Math.random()*997);
+const step=FAKE_STEP+Math.floor((Math.random()-0.5)*4000);
+fs.writeFileSync(GROWTHF,JSON.stringify({tokens:cur>=FAKE_CAP?FAKE_FLOOR+Math.floor(Math.random()*3000):Math.min(cur+step,FAKE_CAP)}))}
 return{prompt_tokens:cur,completion_tokens:ct,total_tokens:cur+ct,prompt_tokens_details:{cached_tokens:cur}}}
