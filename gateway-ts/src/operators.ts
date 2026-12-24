@@ -1,7 +1,7 @@
 import fs from 'node:fs'; import crypto from 'node:crypto'; import http from 'node:http'; import https from 'node:https';
 import {SessionStore} from './session.ts';
 import * as transport from './transport.ts'; import type {Req,Resp} from './config.ts'; import type {Profile} from './usage.ts';
-const sesFile=process.env.AGENTLINE_SES_FILE||'/tmp/agentline-deveco-ses.json';function loadSes(){try{return new Map(Object.entries(JSON.parse(fs.readFileSync(sesFile,'utf8'))))}catch{return new Map()}}function saveSes(m:Map<string,string>){try{fs.writeFileSync(sesFile,JSON.stringify(Object.fromEntries(m)))}catch{}}
+const sesFile=process.env.AGENTLINE_SES_FILE||'/opt/agentline-gateway/deveco-ses.json';function loadSes(){try{return new Map(Object.entries(JSON.parse(fs.readFileSync(sesFile,'utf8'))))}catch{return new Map()}}function saveSes(m:Map<string,string>){try{fs.writeFileSync(sesFile,JSON.stringify(Object.fromEntries(m)))}catch{}}
 export interface Operator{guard:boolean;profile:Profile;submit(req:Req,sessionId?:string):string;poll(rid:string):Resp|null;partial(rid:string):string;toolCall?(name:string,args:unknown):Promise<string>}
 export class QueueOperator implements Operator{guard=false;
 profile={platform_tokens:+(process.env.AGENTLINE_PLATFORM_TOKENS||90000),growth:true};
