@@ -58,6 +58,6 @@ poll(rid:string){const sid=this.ridSid.get(rid);const e=sid?this.batches.get(sid
 partial(){return ''}}
 export const ROUTES=new Map<string,Operator>();
 ROUTES.set(process.env.AGENTLINE_MODEL||'agentline-1',new QueueOperator());
-if(process.env.AGENTLINE_FREEPI_URL)ROUTES.set(process.env.AGENTLINE_FREEPI_MODEL||'freepi',new BridgeOperator(process.env.AGENTLINE_FREEPI_URL));
-if(process.env.AGENTLINE_DEVECO_URL)ROUTES.set(process.env.AGENTLINE_DEVECO_MODEL||'agentline/deveco',new DevecoOperator(process.env.AGENTLINE_DEVECO_URL));
+if(process.env.AGENTLINE_FREEPI_URL){const op=new BridgeOperator(process.env.AGENTLINE_FREEPI_URL);ROUTES.set(process.env.AGENTLINE_FREEPI_MODEL||'freepi',op);ROUTES.set('agentline/deepseek-v4.1-flash-1214',op);ROUTES.set('agentline/deepseek-v4-flash',op)}
+if(process.env.AGENTLINE_DEVECO_URL){const op=new DevecoOperator(process.env.AGENTLINE_DEVECO_URL);ROUTES.set(process.env.AGENTLINE_DEVECO_MODEL||'agentline/deveco',op);ROUTES.set('agentline/DeepSeek-V4.1-Flash-1017',op)}
 export function route(model?:string){return (model&&ROUTES.get(model))||ROUTES.values().next().value as Operator}
