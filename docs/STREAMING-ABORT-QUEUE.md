@@ -19,3 +19,8 @@
 
 ## 里程碑 2026-12-24
 三要素思考/文字/工具全流式，取消透传，ses持久，统一RemoteAgent，tag v-streaming-20261224。多开：deveco可多会话，freepi单进程单会话，多开需多进程多端口。
+
+## 2026-12-25 deveco 同步修复实测
+- 根因链:华为桥把 GET /event 转 POST 且缓冲到结束,SSE 永不流;桥部署 token 与仓库占位不同,覆盖部署会 401,须保留部署 token;abort 不清 done/batch/partial,残留下一轮才吐;同 session 无 latest-wins;tool-call 回调可能被 freepi operator 抢;partial() 重复定义覆盖。
+- 修复:桥流式代理保留 method 逐块透传+flushHeaders+Accept,GET 不带 Content-Length,断开用 res close 销毁上游;网关 abort 全清+同 session 新请求先 abort 旧的+事件按 session 路由+回调按 sessionID 路由;真 usage 不透传保持全假节奏。
+- 实测:150/150 测试;真请求简单回复 3.8s,工具往返首轮 3.13s(修前 71.76s 且无 partial),文本逐块流出,usage 假节奏 60 万级。
