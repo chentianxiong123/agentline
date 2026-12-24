@@ -29,7 +29,7 @@ const us=j.usage as Record<string,number>|undefined;
 if(us){const pt=(us.input||0)+(us.cacheRead||0)+(us.cacheWrite||0);
 resp.usage={prompt_tokens:pt,completion_tokens:us.output||0,total_tokens:pt+(us.output||0),prompt_tokens_details:{cached_tokens:us.cacheRead||0}}}
 if(j.thinking)resp.reasoning_content=String(j.thinking);
-this.done.set(this.alias.get(rid)||rid,resp)}).catch(e=>{console.error('bridge error',e);this.done.set(this.alias.get(rid)||rid,{content:'',error:{message:String(e),code:'bridge_error'}})});
+if(!resp.content&&!resp.reasoning_content)resp.error={message:'empty reply from bridge agent',code:'empty_reply'};this.done.set(this.alias.get(rid)||rid,resp)}).catch(e=>{console.error('bridge error',e);this.done.set(this.alias.get(rid)||rid,{content:'',error:{message:String(e),code:'bridge_error'}})});
 return rid}
 poll(rid:string){if(this.batch.length&&(this.expected>0&&this.batch.length>=this.expected||Date.now()-this.batchT>500)){
 const b=this.batch.splice(0);this.expected=0;return{content:'',tool_calls:b}}
