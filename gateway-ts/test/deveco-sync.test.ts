@@ -8,6 +8,8 @@ const calls:string[]=[];let sesN=0;
 const s=http.createServer(async(req,res)=>{let b='';for await(const c of req)b+=c;
 calls.push(req.method+' '+req.url);
 if(req.url==='/event'){res.writeHead(200,{'Content-Type':'text/event-stream'});
+res.write('data: '+JSON.stringify({type:'message.updated',properties:{sessionID:'ses_1',info:{id:'m_user',role:'user'}}})+'\n\n');
+res.write('data: '+JSON.stringify({type:'message.part.updated',properties:{sessionID:'ses_1',part:{id:'pu',messageID:'m_user',type:'text',text:'USER-ECHO',sessionID:'ses_1'}}})+'\n\n');
 res.write('data: '+JSON.stringify({type:'message.part.delta',properties:{sessionID:'ses_1',partID:'p1',field:'reasoning',delta:'think-'}})+'\n\n');
 res.write('data: '+JSON.stringify({type:'message.part.delta',properties:{sessionID:'ses_1',partID:'p2',field:'input',delta:'{"command":"x"}'}})+'\n\n');
 res.write('data: '+JSON.stringify({type:'message.part.updated',properties:{sessionID:'ses_1',part:{id:'p3',type:'reasoning',text:'more',sessionID:'ses_1'}}})+'\n\n');
