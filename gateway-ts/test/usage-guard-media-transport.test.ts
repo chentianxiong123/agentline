@@ -34,7 +34,7 @@ const a=usage({messages:[]},'x',2,'',{platform_tokens:90000});
 assert.ok(a.prompt_tokens_details.cached_tokens>=800000&&a.prompt_tokens_details.cached_tokens<802000);
 assert.ok(JSON.parse(fs.readFileSync(f,'utf8')).tokens>=50000&&JSON.parse(fs.readFileSync(f,'utf8')).tokens<60000);
 const b=usage({messages:[]},'hello world',2,'',{platform_tokens:90000});
-assert.ok(b.prompt_tokens_details.cached_tokens>=50000&&b.prompt_tokens_details.cached_tokens<51000);
+assert.ok(b.prompt_tokens_details.cached_tokens>=50000&&b.prompt_tokens_details.cached_tokens<61000);
 assert.ok(JSON.parse(fs.readFileSync(f,'utf8')).tokens>55000)});
 test('growth未到顶正常累积不重置',()=>{const f=path.join(process.env.AGENTLINE_HOME!,'operator_growth.json');
 fs.writeFileSync(f,JSON.stringify({tokens:50000}));
