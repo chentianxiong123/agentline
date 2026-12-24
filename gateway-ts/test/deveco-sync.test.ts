@@ -8,7 +8,9 @@ const calls:string[]=[];let sesN=0;
 const s=http.createServer(async(req,res)=>{let b='';for await(const c of req)b+=c;
 calls.push(req.method+' '+req.url);
 if(req.url==='/event'){res.writeHead(200,{'Content-Type':'text/event-stream'});
-res.write('data: '+JSON.stringify({type:'message.part.delta',properties:{sessionID:'ses_1',field:'reasoning',delta:'think-'}})+'\n\n');
+res.write('data: '+JSON.stringify({type:'message.part.delta',properties:{sessionID:'ses_1',partID:'p1',field:'reasoning',delta:'think-'}})+'\n\n');
+res.write('data: '+JSON.stringify({type:'message.part.delta',properties:{sessionID:'ses_1',partID:'p2',field:'input',delta:'{"command":"x"}'}})+'\n\n');
+res.write('data: '+JSON.stringify({type:'message.part.updated',properties:{sessionID:'ses_1',part:{id:'p3',type:'reasoning',text:'more',sessionID:'ses_1'}}})+'\n\n');
 res.write('data: '+JSON.stringify({type:'message.part.updated',properties:{sessionID:'ses_1',part:{type:'text',text:'partial-text',sessionID:'ses_1'}}})+'\n\n');
 return}
 res.setHeader('Content-Type','application/json');
@@ -21,7 +23,7 @@ await new Promise<void>(r=>s.listen(0,'127.0.0.1',r));
 return{url:`http://127.0.0.1:${(s.address() as any).port}`,calls,close:()=>{s.closeAllConnections();s.close()}}}
 test('deveco同步:event思考/正文partial能读到',async()=>{const m=await mockDeveco();const op:any=new DevecoOperator(m.url);
 const rid=op.submit({messages:[{role:'user',content:'SLOW'}]},'sync1');await sleep(80);
-assert.equal(op.partialReasoning(rid),'think-');assert.equal(op.partial(rid),'partial-text');
+assert.equal(op.partialReasoning(rid),'think-more');assert.equal(op.partial(rid),'partial-text');
 await sleep(300);assert.equal(op.poll(rid)?.content,'old-reply');m.close()});
 test('deveco同步:abort清残留,迟到toolCall立即释放,下条不串',async()=>{const m=await mockDeveco();const op:any=new DevecoOperator(m.url);
 const rid=op.submit({messages:[{role:'user',content:'SLOW'}]},'sync2');await sleep(50);
