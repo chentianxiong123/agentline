@@ -18,9 +18,9 @@ res.writeHead(r.status,{'Content-Type':'application/json'});res.end(r.text);retu
 // 通用流式代理:保留 method,/event SSE 逐块透传,客户端断开销毁上游(取消透传)
 await new Promise((resolve,reject)=>{
 const u=new URL(UP+req.url);
-const up=http.request(u,{method:req.method,headers:body?{'Content-Type':'application/json','Content-Length':body.length}:{},timeout:0},ur=>{
+const up=http.request(u,{method:req.method,headers:body?{'Content-Type':'application/json','Content-Length':body.length}:{'Accept':req.headers.accept||'text/event-stream'},timeout:0},ur=>{
 if(cb&&req.method==='POST'&&req.url==='/session'){const cs2=[];ur.on('data',c=>cs2.push(c));ur.on('end',()=>{const text=Buffer.concat(cs2).toString();try{const id=JSON.parse(text).id;if(id)callbacks.set(id,String(cb))}catch{}res.writeHead(ur.statusCode,{'Content-Type':ur.headers['content-type']||'application/json'});res.end(text);resolve()});return}
-res.writeHead(ur.statusCode,{'Content-Type':ur.headers['content-type']||'application/json','Cache-Control':'no-cache'});
+res.writeHead(ur.statusCode,{'Content-Type':ur.headers['content-type']||'application/json','Cache-Control':'no-cache'});res.flushHeaders();
 ur.on('data',c=>res.write(c));ur.on('end',()=>{res.end();resolve()});ur.on('error',e=>{res.end();resolve()});
 });
 up.on('error',reject);res.on('close',()=>{if(!res.writableEnded)up.destroy()});up.end(body);
