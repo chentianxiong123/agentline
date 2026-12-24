@@ -16,7 +16,7 @@ export default function (pi) {
   pi.on('message_update', (event) => {
     const d = event?.assistantMessageEvent;
     if (pending && d?.type === 'text_delta') pending.text += d.delta || '';
-    if (pending && d?.type === 'thinking_delta') pending.thinking += d.delta || '';
+    if (pending && d?.type === 'thinking_delta') { pending.thinking += d.delta || ''; const base=(pending.callback||CALLBACK).replace(/\/tool-call$/,''); fetch(base+'/reasoning-partial',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({delta:d.delta||''})}).catch(()=>{}); }
   });
   pi.on('message_end', (event) => {
     const tcs = (event.message?.content || []).filter(b => b.type === 'toolCall');
