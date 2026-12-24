@@ -34,12 +34,12 @@ const rid=op.submit(r,headerSid); const t0=Date.now();
 log('req',{id:rid,model:r.model,sid:headerSid||'default',source:headerSid?'x-session-id':'none',msgs:(r.messages||[]).length,stream:!!r.stream,bytes:JSON.stringify(r).length});
 if(r.stream){res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-cache'});
 const send=(o:unknown)=>res.write('data: '+JSON.stringify(o)+'\n\n');
-send(protocol.chunk(rid,r,{role:'assistant',content:''})); let sent=0; let lastBeat=Date.now();
-while(Date.now()-t0<TIMEOUT*1000){const txt=op.partial(rid);
+send(protocol.chunk(rid,r,{role:'assistant',content:''})); let sent=0; let sentR=0; let lastBeat=Date.now();
+while(Date.now()-t0<TIMEOUT*1000){const rt=(op as any).partialReasoning?String((op as any).partialReasoning(rid)||''):'';if(rt.length>sentR){send(protocol.chunk(rid,r,{reasoning_content:rt.slice(sentR)}));sentR=rt.length;lastBeat=Date.now()}const txt=op.partial(rid);
 if(txt.length>sent){send(protocol.chunk(rid,r,{content:txt.slice(sent)}));sent=txt.length}
 const resp=op.poll(rid);
 if(resp){if(resp.error){log('resp-error',{id:rid,wait_s:+((Date.now()-t0)/1000).toFixed(3),error:resp.error,stream:true});send({error:resp.error});res.end('data: [DONE]\n\n');return}const content=resp.content||'';
-if(resp.reasoning_content&&!content)send(protocol.chunk(rid,r,{content:String(resp.reasoning_content)}));else if(resp.reasoning_content)send(protocol.chunk(rid,r,{reasoning_content:resp.reasoning_content}));if(content.length>sent)send(protocol.chunk(rid,r,{content:content.slice(sent)}));
+const fr=String(resp.reasoning_content||'');if(fr&&!content&&!sentR)send(protocol.chunk(rid,r,{content:fr}));else if(fr.length>sentR)send(protocol.chunk(rid,r,{reasoning_content:fr.slice(sentR)}));if(content.length>sent)send(protocol.chunk(rid,r,{content:content.slice(sent)}));
 log('resp',{id:rid,wait_s:+((Date.now()-t0)/1000).toFixed(3),chars:content.length,stream:true});
 if(resp.tool_calls)send(protocol.chunk(rid,r,{tool_calls:(resp.tool_calls as unknown[]).map((tc,i)=>({index:i,...(tc as object)}))}));
 send(protocol.chunk(rid,r,{},resp.tool_calls?'tool_calls':'stop'));
