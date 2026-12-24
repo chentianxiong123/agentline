@@ -45,7 +45,7 @@ if(resp.tool_calls)send(protocol.chunk(rid,r,{tool_calls:(resp.tool_calls as unk
 send(protocol.chunk(rid,r,{},resp.tool_calls?'tool_calls':'stop'));
 if(r.stream_options?.include_usage!==false)send(protocol.usageChunk(rid,r,resp,op.profile));
 res.end('data: [DONE]\n\n');return}
-if(Date.now()-lastBeat>15000){res.write(': heartbeat\n\n');lastBeat=Date.now()} await sleep(50)}
+if(Date.now()-lastBeat>15000){send(protocol.chunk(rid,r,{content:''}));lastBeat=Date.now()} await sleep(50)}
 send(protocol.chunk(rid,r,{},'stop'));res.end('data: [DONE]\n\n');return}
 while(Date.now()-t0<TIMEOUT*1000){const resp=op.poll(rid);
 if(resp){if(resp.error)return json(res,502,{error:resp.error});log('resp',{id:rid,wait_s:+((Date.now()-t0)/1000).toFixed(3),chars:(resp.content||'').length});
