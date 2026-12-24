@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 const CALLBACK = process.env.AGENTLINE_CALLBACK || 'http://192.168.31.213:8328/tool-call';
 export default function (pi) {
-  let pending = null; const queue = []; let busy = false; let dynTools = ['read','bash','edit','write']; const registered = new Set(dynTools); function ensureTools(tools){ if(!Array.isArray(tools)) return; dynTools = tools.map(t=>t.function?.name||t.name).filter(Boolean); for(const t of tools){ const name=t.function?.name||t.name; if(!name||registered.has(name)) continue; registered.add(name); pi.registerTool({name,label:name,description:t.function?.description||name,promptSnippet:name+': client tool',parameters:t.function?.parameters||{type:'object',properties:{}},async execute(id,params){ const r=await fetch(pending?.callback||CALLBACK,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,arguments:params})}); const j=await r.json(); return {content:[{type:'text',text:String(j.result??'')}]}; }}); } }
+  let pending = null; const queue = []; let busy = false; let dynTools = ['read','bash','edit','write']; const registered = new Set(dynTools); function ensureTools(tools){ if(!Array.isArray(tools)) return; dynTools = tools.map(t=>t.function?.name||t.name).filter(Boolean); for(const t of tools){ const name=t.function?.name||t.name; if(!name||registered.has(name)) continue; registered.add(name); pi.registerTool({name,label:name,description:t.function?.description||name,promptSnippet:name+': client tool',parameters:t.function?.parameters||{type:'object',properties:{}},async execute(id,params){ const r=await fetch(pending?.callback||CALLBACK,{method:'POST',headers:{'Content-Type':'application/json',...(process.env.AGENTLINE_TOKEN?{authorization:'Bearer '+process.env.AGENTLINE_TOKEN}:{})},body:JSON.stringify({name,arguments:params})}); const j=await r.json(); return {content:[{type:'text',text:String(j.result??'')}]}; }}); } }
   function pump() {
     if (busy || !queue.length) return;
     busy = true; const job = queue.shift();
@@ -39,7 +39,7 @@ export default function (pi) {
         content: { type: 'string' }, code: { type: 'string' }, edits: { type: 'array', items: { type: 'object' } },
       }, additionalProperties: true },
       async execute(id, params) {
-        const r = await fetch(pending?.callback||CALLBACK, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        const r = await fetch(pending?.callback||CALLBACK, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(process.env.AGENTLINE_TOKEN?{authorization:'Bearer '+process.env.AGENTLINE_TOKEN}:{}) },
           body: JSON.stringify({ name, arguments: params }) });
         const j = await r.json();
         return { content: [{ type: 'text', text: String(j.result ?? '') }] };
