@@ -15,7 +15,8 @@ export default function (pi) {
   const RPC = process.env.FREEPI_RPC === '1';
   const CALLBACK = process.env.AGENTLINE_CALLBACK || '';
   let callback = CALLBACK;
-  let dynTools = ['read', 'bash', 'edit', 'write'];
+  let system = '';   // pi 客户端的 system prompt(RPC 模式由 /agentline-setup 灌入)
+  let dynTools = ['read', 'bash', 'edit', 'write'];   // TUI 模式缺省;RPC 模式由 setup 覆盖(可为空)
   const registered = new Map();   // name -> parameters(变更则重注册)
   let pending = null;             // 仅 TUI 模式:当前 /prompt 任务
   const queue = []; let busy = false;
@@ -28,7 +29,7 @@ export default function (pi) {
   function ensureTools(tools) {
     if (!Array.isArray(tools)) return;
     const list = tools.map(t => t.function || t).filter(t => t && t.name);
-    if (list.length) dynTools = list.map(t => t.name);
+    dynTools = list.map(t => t.name);   // 空数组 = 关掉所有工具,别让 free-pi 自己的工具顶上
     for (const t of list) {
       const prev = registered.get(t.name);
       const params = t.parameters || prev || { type: 'object', properties: {}, additionalProperties: true };
@@ -53,13 +54,16 @@ export default function (pi) {
   pi.registerCommand('agentline-setup', { description: 'AgentLine: set callback + client tools', handler: async (args) => {
     let j = {}; try { j = JSON.parse(String(args || '{}')); } catch {}
     if (j.callback) callback = String(j.callback);
+    if (typeof j.system === 'string') system = j.system;
     if (Array.isArray(j.tools)) ensureTools(j.tools);
   }});
 
+  /* pi 的 system prompt 透穿(deveco/opencode 那边是写文件再 transform,这里直接替换整段) */
   pi.on('before_agent_start', (event) => {
     const o = event?.systemPromptOptions;
     if (o) { o.selectedTools = dynTools; o.skills = []; o.contextFiles = []; }
     pi.setActiveTools(dynTools);
+    if (system) return { systemPrompt: system };
   });
 
   if (RPC) return;   // RPC 模式:没有 HTTP 端口,流式与收尾由网关读 stdout

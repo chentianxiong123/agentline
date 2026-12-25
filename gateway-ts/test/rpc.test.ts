@@ -77,3 +77,24 @@ const op2=new RpcOperator({...cfg,idle_min:-1});(op2 as any).spawnFor=()=>new Fa
 test('idle到点关stdin释放槽位',async()=>{const f=new FakeProc();let ended=false;(f.stdin as any).end=()=>{ended=true};
 const op=new RpcOperator({...cfg,idle_min:0.001});(op as any).spawnFor=()=>f;op.submit({messages:[{role:'user',content:'hi'}]} as any,'s');
 await new Promise(r=>setTimeout(r,120));assert.ok(ended,'应已关闭 stdin');assert.ok(!(op as any).procs.has('s'))});
+
+/* ---------- system prompt 透穿 / 收尾优先级 ---------- */
+test('setup带pi的system,内容变了才重发',()=>{const tools=[{type:'function',function:{name:'bash'}}];const{op,f}=mk('s',tools);
+const w=f.writes.map(x=>JSON.parse(x))[0];assert.match(w.message,/"system":""/);
+op.submit({messages:[{role:'system',content:'PI_SYSTEM'},{role:'user',content:'hi'},{role:'user',content:'q2'}],tools} as any,'s');
+const setup=f.writes.map(x=>JSON.parse(x)).filter(x=>String(x.message||'').startsWith('/agentline-setup'));
+assert.equal(setup.length,2);assert.match(setup[1].message,/"system":"PI_SYSTEM"/);
+op.submit({messages:[{role:'system',content:'PI_SYSTEM'},{role:'user',content:'hi'},{role:'user',content:'q3'}],tools} as any,'s');
+assert.equal(f.writes.map(x=>JSON.parse(x)).filter(x=>String(x.message||'').startsWith('/agentline-setup')).length,2)});
+test('agent_end先到则agent_settled不覆盖,409错误能透传',()=>{const{op,f,rid}=mk();
+f.send({type:'agent_end',messages:[{role:'assistant',content:[],stopReason:'error',errorMessage:'409: 4 sessions'}]});
+f.send({type:'agent_settled'});            // 不带 messages,旧实现会把 error 冲成空回复
+const r:any=op.poll(rid);assert.equal(r.error?.code,'freepi_error');assert.match(r.error.message,/409/)});
+
+/* ---------- 并行多工具 ---------- */
+test('并行多tool_calls一次下发,结果按id分别回灌',async()=>{const{op,f,rid}=mk();
+const p1=op.toolCall('bash',{command:'a'},'s'),p2=op.toolCall('read',{path:'/x'},'s');
+const tc:any=op.poll(rid);assert.equal(tc.tool_calls.length,2);assert.deepEqual(tc.tool_calls.map((t:any)=>t.function.name),['bash','read']);
+op.submit({messages:[{role:'tool',tool_call_id:tc.tool_calls[0].id,content:'A'},{role:'tool',tool_call_id:tc.tool_calls[1].id,content:'B'}]} as any,'s');
+assert.equal(await p1,'A');assert.equal(await p2,'B');
+f.send({type:'agent_end',messages:[{role:'assistant',content:[{type:'text',text:'ok'}]}]});assert.equal((op.poll(rid) as any).content,'ok')});

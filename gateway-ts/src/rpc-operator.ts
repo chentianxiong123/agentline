@@ -17,7 +17,8 @@ partial(rid:string){return this.textPartial.get(rid)||''}
 partialReasoning(rid:string){return this.reasoning.get(rid)||''}
 finalRid(rid:string){return this.alias.get(rid)||rid}
 /* ---------- 进程与 stdout ---------- */
-spawnFor(){return spawn('ssh',[this.cfg.ssh,this.cfg.remote],{stdio:['pipe','pipe','pipe']})}
+/* ssh 留空 = 本地起进程(集成测试/假 CLI 用,不需要免密 ssh) */
+spawnFor(){return this.cfg.ssh?spawn('ssh',[this.cfg.ssh,this.cfg.remote],{stdio:['pipe','pipe','pipe']}):spawn('bash',['-lc',this.cfg.remote],{stdio:['pipe','pipe','pipe']})}
 ensure(sid:string){const old=this.procs.get(sid);if(old&&old.exitCode===null&&!old.killed)return old;
 const p=this.spawnFor();this.procs.set(sid,p);this.setup.delete(sid);let buf='';
 p.stdout!.on('data',(d:Buffer)=>{buf+=d.toString();let i;while((i=buf.indexOf('\n'))>=0){const line=buf.slice(0,i);buf=buf.slice(i+1);this.handleLine(sid,line)}});
@@ -32,6 +33,7 @@ if(ev.type==='message_update'){const rid=this.curRid.get(sid);if(!rid)return;con
 if(e?.type==='text_delta')this.textPartial.set(rid,(this.textPartial.get(rid)||'')+e.delta);
 if(e?.type==='thinking_delta')this.reasoning.set(rid,(this.reasoning.get(rid)||'')+e.delta)}
 else if(ev.type==='agent_end'||ev.type==='agent_settled'){const rid=this.curRid.get(sid);if(!rid)return;
+if(this.done.has(this.finalRid(rid)))return;/* agent_end 先到就算数,agent_settled 只在缺结果时兜底 */
 const f=this.final(ev.messages);const text=f.text||this.textPartial.get(rid)||'',reasoning=f.reasoning||this.reasoning.get(rid)||'';
 if(!text&&f.error){this.done.set(this.finalRid(rid),{content:'',error:{message:f.error,code:'freepi_error'}});this.touch(sid);return}
 this.done.set(this.finalRid(rid),{content:text,reasoning_content:(reasoning&&reasoning!==text)?reasoning:undefined});this.touch(sid)}}
@@ -56,14 +58,15 @@ const history=msgs.filter(m=>m.role==='user'||m.role==='assistant').map(m=>{cons
 `+t:''}).filter(Boolean).join('\n\n');
 const prompt=isNew&&history?history:(fresh.length?this.promptOf(fresh):this.promptOf([msgs[msgs.length-1]]));
 this.curRid.set(sid,rid);if(sessionId)this.curRid.set(sessionId,rid);this.textPartial.delete(rid);this.reasoning.delete(rid);
-this.sendSetup(sid,req.tools);this.write(sid,{id:rid,type:'prompt',message:prompt});return rid}
+this.sendSetup(sid,req.tools,this.systemOf(msgs));this.write(sid,{id:rid,type:'prompt',message:prompt});return rid}
 /* callback 带 ?s=<网关session>:插件回调 /tool-call 时靠它路由回本 session */
 cb(sid:string){const c=this.cfg.callback||'';return c?c+(c.includes('?')?'&':'?')+'s='+encodeURIComponent(sid):''}
 ownsSession(sid:string){return this.curRid.has(sid)}
 /* 工具清单/callback 变了才重发 setup 命令,省一次往返 */
-sendSetup(sid:string,tools:unknown){const key=crypto.createHash('md5').update(JSON.stringify({c:this.cb(sid),t:tools||[]})).digest('hex');
+systemOf(msgs:any[]){const sys=msgs.find(m=>m.role==='system');return sys?this.promptOf([sys]):''}
+sendSetup(sid:string,tools:unknown,system=''){const key=crypto.createHash('md5').update(JSON.stringify({c:this.cb(sid),t:tools||[],s:system})).digest('hex');
 if(this.setup.get(sid)===key)return;
-this.write(sid,{id:'setup-'+sid,type:'prompt',message:'/agentline-setup '+JSON.stringify({callback:this.cb(sid),tools:tools||[]})});this.setup.set(sid,key)/*ensure() 起新进程时会清 setup,故写完再记 */}
+this.write(sid,{id:'setup-'+sid,type:'prompt',message:'/agentline-setup '+JSON.stringify({callback:this.cb(sid),tools:tools||[],system})});this.setup.set(sid,key)/*ensure() 起新进程时会清 setup,故写完再记 */}
 /* ---------- 工具回调(网关 /tool-call 调用) ---------- */
 toolCall(name:string,args:unknown,sessionID?:string){return new Promise<string>((resolve,reject)=>{
 const tc={id:'call_'+crypto.randomUUID().replace(/-/g,'').slice(0,12),type:'function',function:{name,arguments:JSON.stringify(args)}};
@@ -73,5 +76,7 @@ this.pending.set(tc.id,{resolve:(s:string)=>{clearTimeout(t);resolve(s)}})})}
 setExpected(n:number){this.expected=n}
 poll(rid:string){if(this.batch.length){const b=this.batch.splice(0);this.expected=0;return{content:'',tool_calls:b}}
 const fin=this.finalRid(rid);const v=this.done.get(fin);if(v){this.done.delete(fin);this.done.delete(rid);return v}return null}
+/* 收摊:关 stdin 让 CLI 优雅退出,清计时器 */
+close(){for(const t of this.idle.values())clearTimeout(t);this.idle.clear();for(const p of this.procs.values()){try{p.stdin!.end()}catch{}try{p.kill()}catch{}}this.procs.clear();this.setup.clear()}
 abort(rid:string){this.batch=[];const sid=[...this.curRid].find(([,r])=>r===rid||this.finalRid(r)===rid)?.[0];
 if(sid&&this.procs.has(sid))this.write(sid,{type:'abort'})}}
