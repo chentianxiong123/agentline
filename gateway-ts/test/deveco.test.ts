@@ -44,3 +44,19 @@ op.submit({messages:[{role:'system',content:'s1'},{role:'user',content:'a'}]},'s
 op.submit({messages:[{role:'system',content:'s2'},{role:'user',content:'b'}]},'sb');await sleep(80);
 const msgs=m.calls.filter(c=>c.url.includes('/message'));
 assert.match(msgs[0].body.parts[0].text,/s1/);assert.match(msgs[1].body.parts[0].text,/s2/);m.close()});
+
+/* ---------- 图片:inline 转 FilePart(data URL) ---------- */
+const {extractImages}=await import('../src/media.ts');
+test('extractImages inline 把 base64 交给调用方,不留路径标记',()=>{const req:any={messages:[{role:'user',content:[{type:'text',text:'看图'},{type:'image_url',image_url:{url:'data:image/png;base64,AAA'}}]}]};
+const imgs=extractImages(req,{inline:true});
+assert.equal(imgs.length,1);assert.deepEqual(imgs[0],{type:'image',data:'AAA',mimeType:'image/png'});
+assert.equal(req.messages[0].content[1].text,'[图片已随消息附上,直接看图]');assert.deepEqual(req.images,imgs)});
+test('deveco 图片走 FilePart',async()=>{const m=await mockDeveco();const op=new DevecoOperator(m.url);
+op.submit({messages:[{role:'user',content:'看图'}],images:[{type:'image',data:'AAA',mimeType:'image/png'}]} as any,'sid-img');await sleep(80);
+const msg=m.calls.find(c=>c.url.endsWith('/message'))!;
+assert.equal(msg.body.parts.length,2);
+assert.deepEqual(msg.body.parts[1],{type:'file',mime:'image/png',filename:'image.png',url:'data:image/png;base64,AAA'});
+m.close()});
+test('deveco 纯文本不带 file part',async()=>{const m=await mockDeveco();const op=new DevecoOperator(m.url);
+op.submit({messages:[{role:'user',content:'no image'}]},'sid-txt');await sleep(80);
+assert.equal(m.calls.find(c=>c.url.endsWith('/message'))!.body.parts.length,1);m.close()});

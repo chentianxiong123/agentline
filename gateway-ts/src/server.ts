@@ -25,7 +25,7 @@ if(!headerSid)return json(res,400,{error:{message:'missing x-session-id header (
 if(false)log('session-id-missing',{fallback:'fingerprint',sid,note:'only pi sessionAffinityFormat=openrouter sends x-session-id'});
 mother.ensure(sid);const f=localSessions.fresh(sid,ms);log("local-inc",{sid,source:headerSid?'x-session-id':'fingerprint',total:ms.length,fresh:f.length});
 const resp=await fetch(upstream+"/v1/chat/completions",{method:"POST",headers:{"Content-Type":"application/json","x-session-id":sid,authorization:req.headers.authorization||""},body:JSON.stringify({...r,messages:(()=>{const out=f.length?[...f]:ms.slice(-1);const sys=ms.find(m=>m.role==='system');if(sys&&/deepseek-v4|freepi/i.test(String(r.model||''))&&!out.includes(sys))out.unshift(sys);return out})()})});res.writeHead(resp.status,{"Content-Type":resp.headers.get("content-type")||"application/json"});if(resp.body){for await(const c of resp.body)res.write(c);}return res.end();}
-const op=operators.route(r.model);extractImages(r,{inline:op instanceof operators.RpcOperator});
+const op=operators.route(r.model);extractImages(r,{inline:op instanceof operators.RpcOperator||op instanceof operators.DevecoOperator});
 if(op.guard&&!guardCheck(r.messages||[]))return json(res,409,{error:{message:'cache miss: unknown session rejected',type:'cache_miss',code:'session_not_cached'}});
 const rid=op.submit(r,headerSid); const t0=Date.now();res.on('close',()=>{if(!res.writableEnded)(op as any).abort?.(rid)});
 log('req',{id:rid,model:r.model,sid:headerSid||'default',source:headerSid?'x-session-id':'none',msgs:(r.messages||[]).length,stream:!!r.stream,bytes:JSON.stringify(r).length});

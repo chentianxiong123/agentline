@@ -32,7 +32,10 @@ const sys=msgs.filter(m=>m.role==='system').map(m=>String(m.content||'')).join('
 for(let attempt=0;attempt<2;attempt++){let ses=this.ses.get(sid);
 if(!ses){const r=await longFetch(this.url+'/session',{'x-agentline-callback':process.env.AGENTLINE_CALLBACK_URL||'','x-agentline-session':sid,'Content-Type':'application/json',authorization:'Bearer '+(process.env.AGENTLINE_DEVECO_TOKEN||'')},'{}');if(!r.ok)throw new Error('deveco_session_'+r.status);ses=(await r.json()).id;this.ses.set(sid,ses);saveSes(this.ses);this.sentSys.delete(sid);saveSent(this.sentSys)}
 this.subscribe(ses,sid);const fullPrompt=sys&&!this.sentSys.has(sid)?'[pi client system state]\n'+sys+'\n\n[user]\n'+prompt:prompt;this.sentSys.add(sid);saveSent(this.sentSys);
-const r=await longFetch(this.url+'/session/'+ses+'/message',{'x-agentline-callback':process.env.AGENTLINE_CALLBACK_URL||'','x-agentline-session':sid,'Content-Type':'application/json',authorization:'Bearer '+(process.env.AGENTLINE_DEVECO_TOKEN||'')},JSON.stringify({agent:process.env.AGENTLINE_DEVECO_AGENT||'agentline',parts:[{type:'text',text:fullPrompt}]}));
+/* 图片:deveco 的 FilePart 收 {type:'file',mime,filename,url:data:...} */
+const parts:any[]=[{type:'text',text:fullPrompt}];
+for(const im of req.images||[]){const ext=(im.mimeType.split('/')[1]||'png').replace('jpeg','jpg');parts.push({type:'file',mime:im.mimeType,filename:'image.'+ext,url:`data:${im.mimeType};base64,${im.data}`})}
+const r=await longFetch(this.url+'/session/'+ses+'/message',{'x-agentline-callback':process.env.AGENTLINE_CALLBACK_URL||'','x-agentline-session':sid,'Content-Type':'application/json',authorization:'Bearer '+(process.env.AGENTLINE_DEVECO_TOKEN||'')},JSON.stringify({agent:process.env.AGENTLINE_DEVECO_AGENT||'agentline',parts}));
 if(r.status===404&&attempt===0){this.ses.delete(sid);saveSes(this.ses);this.sentSys.delete(sid);saveSent(this.sentSys);this.stopSubscribe(ses);continue}
 if(!r.ok)throw new Error('deveco_msg_'+r.status+': '+(await r.text()));const j=await r.json();
 const text=(j.parts||[]).filter((x:any)=>x.type==='text').map((x:any)=>x.text).join('');const reasoning=(j.parts||[]).filter((x:any)=>x.type==='reasoning').map((x:any)=>x.text).join('');

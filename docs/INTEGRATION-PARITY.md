@@ -33,15 +33,17 @@
 - 错误码族与日志事件：`*_error` + `resp-error`
 - 全假用量节奏：三线一致
 
-## 图片（2026-12-26：RPC 线已通，另两条仍是缺的）
+## 图片（2026-12-26：两条线都通了）
 
-`data:` 图片在 RPC 线走 inline：网关不解码落盘，直接把 `{type:'image',data,mimeType}` 塞进服务请求 →
-服务转给 CLI 的 `prompt.images`（pi 官方 RPC 字段）。deveco 线仍只能落盘留路径（operator 与
-agent 不在同一台机时读不到）。测试见 `test/rpc-e2e.test.ts`「图片」用例。
+`data:` 图片走 inline，网关不解码落盘：
+- RPC 线：`{type:'image',data,mimeType}` → 服务 → CLI 的 `prompt.images`（pi 官方 RPC 字段）
+- deveco 线：转成 `{type:'file',mime,filename,url:'data:...;base64,...'}`（FilePart，deveco serve 原生支持）
+
+队列/接线员线仍走“落盘 + 路径标记”（operator 与 agent 同机）。测试：`test/rpc-e2e.test.ts`「图片」、
+`test/deveco.test.ts`「deveco 图片走 FilePart」。
 
 ## 还没对齐（剩余）
 
-1. **图片（deveco）**：仍只有路径标记，没通
 2. **并行多 tool_calls**：协议与批处理已支持，缺单测覆盖
 3. **槽位**：只有 freepi 线有上游 4 槽上限（deveco/muse 无此限制）；堵住后只能等 30 分钟或临时开 TUI 执行 `/close-other-session`
 4. **取消后的槽位释放**：abort 只中断本轮，进程留着（设计如此，靠 `idle_min`）
