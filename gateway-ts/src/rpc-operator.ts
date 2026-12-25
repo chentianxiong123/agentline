@@ -24,8 +24,11 @@ base(){return (this.cfg.url||'').replace(/\/$/,'')}
 headers(){return {'Content-Type':'application/json',...(process.env.AGENTLINE_TOKEN?{authorization:'Bearer '+process.env.AGENTLINE_TOKEN}:{})}}
 promptOf(msgs:any[]){const parts=(c:unknown)=>Array.isArray(c)?(c as any[]).map(x=>String(x?.text||'')).join('\n'):String(c||'');
 return msgs.map(m=>parts(m.content)).filter(Boolean).join('\n')}
-historyOf(msgs:any[]){return msgs.filter(m=>m.role==='user'||m.role==='assistant').map(m=>{const t=this.promptOf([m]);return t?`[${m.role}]\n`+t:''}).filter(Boolean).join('\n\n')}
-systemOf(msgs:any[]){const sys=msgs.find(m=>m.role==='system');return sys?this.promptOf([sys]):''}
+historyOf(msgs:any[]){return msgs.map(m=>{
+if(m.role==='tool'){const t=this.promptOf([m]);return t?`[tool result]\n`+t:''}
+const t=this.promptOf([m]);const tcs=((m as any).tool_calls||[]).map((tc:any)=>`[tool call ${tc?.function?.name}] ${tc?.function?.arguments}`);
+return [t?`[${m.role}]\n`+t:'',...tcs].filter(Boolean).join('\n')}).filter(Boolean).join('\n\n')}
+systemOf(msgs:any[]){return msgs.filter(m=>m.role==='system').map(m=>this.promptOf([m])).filter(Boolean).join('\n\n')}
 /* ---------- 提交 ---------- */
 submit(req:Req,sessionId?:string){const rid=crypto.randomUUID().replace(/-/g,'').slice(0,16);const msgs=req.messages||[];
 /* 工具结果回程:不新开 prompt,resolve 插件里等待的代理工具,模型在服务侧同一轮继续 */
@@ -37,7 +40,8 @@ const sid=sessionId?this.sessions.ensure(sessionId):this.sessions.resolve(msgs);
 const fresh=this.sessions.fresh(sid,msgs).filter(m=>m.role==='user'||m.role==='system');
 const prompt=fresh.length?this.promptOf(fresh):this.promptOf([msgs[msgs.length-1]]);
 this.curRid.set(sid,rid);if(sessionId)this.curRid.set(sessionId,rid);this.textPartial.delete(rid);this.reasoning.delete(rid);
-const body={session:sid,id:rid,prompt,history:this.historyOf(msgs),gen:this.gen.get(sid)??-1,tools:req.tools||[],system:this.systemOf(msgs),callback:this.cb(sid),images:req.images||[],stream:true};
+const lvl=String((req as any).reasoning_effort||(req as any).reasoning?.effort||(req as any).thinking_level||'');
+const body={session:sid,id:rid,thinking:lvl,prompt,history:this.historyOf(msgs),gen:this.gen.get(sid)??-1,tools:req.tools||[],system:this.systemOf(msgs),callback:this.cb(sid),images:req.images||[],stream:true};
 this.run(sid,rid,body);return rid}
 /* SSE 消费:delta/thinking 累 partial,done 落结果 */
 async run(sid:string,rid:string,body:unknown){const fin=()=>this.finalRid(rid);

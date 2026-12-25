@@ -42,4 +42,6 @@ assert.match(r.txt,/IMG1/,'远端应收到 1 张图');assert.doesNotMatch(r.txt,
 test('服务 /status 报会话明细',async()=>{const j:any=await (await fetch(SVC+'/status')).json();assert.equal(j.slots,2);assert.ok(Array.isArray(j.sessions));assert.ok(j.sessions.length>=1);assert.equal(typeof j.sessions[0].busy,'boolean')});
 test('服务 stream:false 回 JSON',async()=>{const r=await fetch(SVC+'/prompt',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({session:'s7',prompt:'json please',stream:false,tools:TOOLS})});
 const j:any=await r.json();assert.equal(r.status,200);assert.match(j.text,/json please/);assert.equal(typeof j.gen,'number')});
+test('thinking 透传到 CLI(set_thinking_level)',async()=>{const r=await read(await post('s8',{messages:[{role:'user',content:'hi'}],reasoning_effort:'high'}));
+assert.match(r.txt,/\|LVL:high/,'CLI 应收到 thinking level')});
 test.after(()=>{(route('freepi') as any)?.close?.();gw.closeAllConnections();gw.close();svc.kill('SIGKILL');});

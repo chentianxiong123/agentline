@@ -15,7 +15,7 @@ pi ──OpenAI 协议──▶ new-api(渠道24) ──▶ 客户端网关(meil
   ├─ muse 线:VM muse网关:8317 写文件队列,接线员 wait-req 按 session 守,agent-answer 作答/回调工具
   ├─ freepi 线:meilan freepi网关:8328 ──HTTP/SSE──▶ 华为机 rpc服务:8330(管 free-pi-cli 池,FREEPI_RPC=1;插件在进程内代理客户端工具)
   └─ deveco 线:meilan deveco网关:8329 ──▶ 华为桥:8319 ──▶ deveco serve:4096(自定义 agent)
-各平台独立文档:operators/muse-queue|freepi-rpc|deveco-bridge/README.md;总部署 docs/SKILL-DEPLOY.md
+各平台独立文档:operators/muse-queue|freepi-rpc|deveco-bridge/README.md;总部署 docs/SKILL-DEPLOY.md;字段透传矩阵 docs/PASSTHROUGH.md
 ```
 
 - 网关：TypeScript 零运行时依赖(Node>=22 type stripping)，`/v1/models`、`/v1/chat/completions`、`/healthz`，

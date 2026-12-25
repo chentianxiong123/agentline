@@ -63,3 +63,17 @@ const{op,rid}=mk();await wait();calls.length=0;
 const img={type:'image' as const,data:'AAA',mimeType:'image/png'};
 op.submit({messages:[{role:'user',content:'看图'}],images:[img]} as any,'s2');await wait();
 const c=calls.find(x=>x.url.endsWith('/prompt'));assert.deepEqual(c.body.images,[img])});
+
+/* ---------- 透传:工具轨迹 / 多 system / thinking ---------- */
+test('history 带工具调用与工具结果',async()=>{const calls=stubService([{type:'done',text:'ok',gen:1}]);const{op}=mk();await wait();
+op.submit({messages:[{role:'user',content:'q1'},{role:'assistant',content:'',tool_calls:[{id:'t1',type:'function',function:{name:'bash',arguments:'{"command":"ls"}'}}]},{role:'tool',content:'file.txt'},{role:'user',content:'q2'}]} as any,'s3');await wait();
+const c=calls.filter(x=>x.url.endsWith('/prompt')).pop();
+assert.match(c.body.history,/\[tool call bash\] \{"command":"ls"\}/);assert.match(c.body.history,/\[tool result\]\nfile\.txt/)});
+test('多条 system 一起透传',async()=>{const calls=stubService([{type:'done',text:'ok',gen:1}]);const{op}=mk();await wait();
+op.submit({messages:[{role:'system',content:'S1'},{role:'system',content:'S2'},{role:'user',content:'q'}]} as any,'s4');await wait();
+assert.equal(calls.filter(x=>x.url.endsWith('/prompt')).pop().body.system,'S1\n\nS2')});
+test('reasoning_effort 作为 thinking 透传',async()=>{const calls=stubService([{type:'done',text:'ok',gen:1}]);const{op}=mk();await wait();
+op.submit({messages:[{role:'user',content:'q'}],reasoning_effort:'high'} as any,'s5');await wait();
+assert.equal(calls.filter(x=>x.url.endsWith('/prompt')).pop().body.thinking,'high');
+op.submit({messages:[{role:'user',content:'q'}],reasoning:{effort:'low'}} as any,'s6');await wait();
+assert.equal(calls.filter(x=>x.url.endsWith('/prompt')).pop().body.thinking,'low')});

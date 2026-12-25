@@ -60,3 +60,18 @@ m.close()});
 test('deveco 纯文本不带 file part',async()=>{const m=await mockDeveco();const op=new DevecoOperator(m.url);
 op.submit({messages:[{role:'user',content:'no image'}]},'sid-txt');await sleep(80);
 assert.equal(m.calls.find(c=>c.url.endsWith('/message'))!.body.parts.length,1);m.close()});
+
+/* ---------- 透传:system 变化重发 / 新会话补历史 ---------- */
+test('system 变了才重发,不变不重发',async()=>{const m=await mockDeveco();const op=new DevecoOperator(m.url);
+op.submit({messages:[{role:'system',content:'SYS1'},{role:'user',content:'a'}]},'sid-sys');await sleep(80);
+op.submit({messages:[{role:'system',content:'SYS1'},{role:'user',content:'a'},{role:'assistant',content:'x'},{role:'user',content:'b'}]},'sid-sys');await sleep(80);
+const msgs=m.calls.filter(c=>c.url.endsWith('/message'));
+assert.match(msgs[0].body.parts[0].text,/\[pi client system state\]\nSYS1/);
+assert.doesNotMatch(msgs[1].body.parts[0].text,/pi client system state/,'同 system 不该重发');
+op.submit({messages:[{role:'system',content:'SYS2'},{role:'user',content:'c'}]},'sid-sys');await sleep(80);
+const m3=m.calls.filter(c=>c.url.endsWith('/message'))[2];
+assert.match(m3.body.parts[0].text,/\[pi client system state\]\nSYS2/,'system 变了要重发');m.close()});
+test('新会话补全历史(含工具轨迹)',async()=>{const m=await mockDeveco();const op=new DevecoOperator(m.url);
+op.submit({messages:[{role:'user',content:'q1'},{role:'assistant',content:'',tool_calls:[{id:'t1',type:'function',function:{name:'bash',arguments:'{"command":"ls"}'}}]},{role:'tool',content:'file.txt'},{role:'user',content:'q2'}]},'sid-hist');await sleep(80);
+const txt=m.calls.filter(c=>c.url.endsWith('/message'))[0].body.parts[0].text;
+assert.match(txt,/\[tool call bash\] \{"command":"ls"\}/);assert.match(txt,/\[tool result\]\nfile\.txt/);assert.match(txt,/q2/);m.close()});

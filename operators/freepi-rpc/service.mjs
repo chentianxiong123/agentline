@@ -52,7 +52,7 @@ function ensure(sid) {
     log('evict', victim.sid); close(victim.sid);
   }
   const prev = sessions.get(sid);
-  const s = { sid, proc: null, buf: '', toolsKey: '', systemKey: '', busy: false, timer: null, lastUsed: Date.now(), req: null, gen: (prev?.gen || 0) + 1 };
+  const s = { sid, proc: null, buf: '', toolsKey: '', systemKey: '', thinking: '', busy: false, timer: null, lastUsed: Date.now(), req: null, gen: (prev?.gen || 0) + 1 };
   s.proc = spawnCli(s); sessions.set(sid, s);
   log('spawn', sid, 'sessions=' + (live.length + 1) + '/' + MAX);
   return s;
@@ -117,6 +117,9 @@ async function handle(req, res) {
     r.end = o => json(res, 200, o);
   }
   s.req = r; s.busy = true; s.lastUsed = Date.now();
+  const LEVELS = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
+  const thinking = LEVELS.includes(String(b.thinking || '')) ? String(b.thinking) : '';
+  if (thinking && thinking !== s.thinking) { write(s, { id: 'think-' + sid, type: 'set_thinking_level', level: thinking }); s.thinking = thinking }
   const tools = Array.isArray(b.tools) ? b.tools : [];
   const system = typeof b.system === 'string' ? b.system : '';
   const tk = JSON.stringify({ c: b.callback || '', t: tools });
