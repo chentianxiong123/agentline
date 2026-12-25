@@ -45,7 +45,9 @@
 2. **`tools` 在 deveco 线**：deveco 插件在 serve 进程加载时一次性注册工具，没有"按请求换工具"的入口；
    要透传得给插件加文件通道 + 重载，代价大、收益低（那条线本来就是给 DevEco agent 用的）。
 3. **`usage`**：真实用量平台侧不可测（远端压缩/上下文黑盒），三线统一走假节奏，见 docs/USAGE.md。
-4. **muse 线的 reasoning**：队列只回 `{content}`，接线员没有 thinking 输出通道。
+4. **muse 线的 reasoning**：队列只回 `{content}`，接线员没有 thinking 输出通道（`agent-answer.ts` 只写 content/tool_calls）。
+5. **deveco 的取消**：deveco serve 没有 abort 路由（实测二进制里只有 `/api/session/:id/{message,prompt,compact,context,permission,question,wait}`），
+   所以 pi 取消时网关只能本地丢弃结果，服务端那一轮会继续跑完。
 
 ## 本轮补上的透传（2026-12-26）
 

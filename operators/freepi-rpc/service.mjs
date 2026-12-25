@@ -89,7 +89,8 @@ function write(s, obj) { s.proc.stdin.write(JSON.stringify(obj) + '\n'); }
 
 async function handle(req, res) {
   const p = (req.url || '').split('?')[0];
-  if (TOKEN && (req.headers.authorization || '') !== 'Bearer ' + TOKEN) return json(res, 401, { error: 'unauthorized' });
+  /* /healthz 不鉴权(巡检/状态脚本用),其余要 token */
+  if (TOKEN && p !== '/healthz' && (req.headers.authorization || '') !== 'Bearer ' + TOKEN) return json(res, 401, { error: 'unauthorized' });
   if (req.method === 'GET' && p === '/healthz') return json(res, 200, { ok: true, sessions: sessions.size, slots: MAX, uptime: Math.round((Date.now() - started) / 1000) });
   if (req.method === 'GET' && p === '/status') return json(res, 200, { slots: MAX, sessions: [...sessions.values()].map(s => ({ sid: s.sid, busy: s.busy, idle_ms: Date.now() - s.lastUsed, pid: s.proc.pid })) });
   let body = ''; for await (const c of req) body += c;

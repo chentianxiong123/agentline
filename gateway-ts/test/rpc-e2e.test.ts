@@ -3,12 +3,12 @@ import test from 'node:test'; import assert from 'node:assert'; import fs from '
    覆盖:服务进程池/健康检查 -> prompt -> 工具回调 /tool-call?s= -> tool_calls 下发 ->
         结果回程 -> 同轮收尾;以及槽位上限的 LRU 踢人。 */
 process.env.AGENTLINE_HOME=fs.mkdtempSync(path.join(os.tmpdir(),'al-svc-'));
-delete process.env.AGENTLINE_ROUTES; delete process.env.AGENTLINE_TOKEN;
+delete process.env.AGENTLINE_ROUTES; process.env.AGENTLINE_TOKEN='123456';   // 网关->服务带 token
 const ROOT=path.join(path.dirname(fileURLToPath(import.meta.url)),'..','..','operators','freepi-rpc');
 const FAKE=path.join(ROOT,'fake-cli.mjs'), SERVICE=path.join(ROOT,'service.mjs');
 const PORT=20000+Math.floor(Math.random()*20000);
 const cfgf=path.join(fs.mkdtempSync(path.join(os.tmpdir(),'al-cfg-')),'service.json');
-fs.writeFileSync(cfgf,JSON.stringify({port:PORT,max_sessions:2,idle_min:0,cli:process.execPath,cli_args:[FAKE],cwd:os.tmpdir(),token:''}));
+fs.writeFileSync(cfgf,JSON.stringify({port:PORT,max_sessions:2,idle_min:0,cli:process.execPath,cli_args:[FAKE],cwd:os.tmpdir(),token:'123456'}));
 const svc=spawn(process.execPath,[SERVICE],{env:{...process.env,AGENTLINE_RPC_CONFIG:cfgf},stdio:['ignore','pipe','pipe']});
 let svcLog='';svc.stdout.on('data',d=>svcLog+=d);svc.stderr.on('data',d=>svcLog+=d);
 const SVC='http://127.0.0.1:'+PORT;
@@ -19,7 +19,7 @@ const gw=createServer();await new Promise<void>(r=>gw.listen(0,'127.0.0.1',r));
 const base='http://127.0.0.1:'+(gw.address() as any).port;
 resetRoutes({rpc:[{models:['freepi'],url:SVC,callback:`${base}/tool-call`,platform_tokens:1000}]});
 const TOOLS=[{type:'function',function:{name:'bash',description:'client bash',parameters:{type:'object',properties:{command:{type:'string'}}}}}];
-const post=(sid:string,body:any)=>fetch(base+'/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json','x-session-id':sid},body:JSON.stringify({model:'freepi',stream:true,tools:TOOLS,...body})});
+const post=(sid:string,body:any)=>fetch(base+'/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json','x-session-id':sid,authorization:'Bearer 123456'},body:JSON.stringify({model:'freepi',stream:true,tools:TOOLS,...body})});
 async function read(res:Response){let txt='',rea='';const tcs:any[]=[];const dec=new TextDecoder();let buf='';
 for await(const c of res.body as any){buf+=dec.decode(c,{stream:true});let i;while((i=buf.indexOf('\n\n'))>=0){const ev=buf.slice(0,i);buf=buf.slice(i+2);if(!ev.startsWith('data: '))continue;const d=ev.slice(6).trim();if(d==='[DONE]')continue;let j:any;try{j=JSON.parse(d)}catch{continue}
 if(j.error)return{txt,rea,tcs,err:j.error};const ch=j.choices?.[0]?.delta||{};if(ch.content)txt+=ch.content;if(ch.reasoning_content)rea+=ch.reasoning_content;if(ch.tool_calls)tcs.push(...ch.tool_calls)}}
@@ -39,11 +39,12 @@ await read(await post('s5',{messages:[{role:'user',content:'c'}]}));
 const j:any=await (await fetch(SVC+'/healthz')).json();assert.ok(j.sessions<=2,'服务端会话数应被压到槽位上限内,实际 '+j.sessions)});
 test('图片:data URL 直接随请求到远端,不留网关本机路径',async()=>{const r=await read(await post('s6',{messages:[{role:'user',content:[{type:'text',text:'看图'},{type:'image_url',image_url:{url:'data:image/png;base64,iVBORw0KGgo='}}]}]}));
 assert.match(r.txt,/IMG1/,'远端应收到 1 张图');assert.doesNotMatch(r.txt,/workspace\/agentline\/images/,'不该再留网关本机文件路径')});
-test('服务 /status 报会话明细',async()=>{const j:any=await (await fetch(SVC+'/status')).json();assert.equal(j.slots,2);assert.ok(Array.isArray(j.sessions));assert.ok(j.sessions.length>=1);assert.equal(typeof j.sessions[0].busy,'boolean')});
-test('服务 stream:false 回 JSON',async()=>{const r=await fetch(SVC+'/prompt',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({session:'s7',prompt:'json please',stream:false,tools:TOOLS})});
+test('/healthz 不鉴权,/status 要 token',async()=>{assert.equal((await fetch(SVC+'/healthz')).status,200);assert.equal((await fetch(SVC+'/status')).status,401)});
+test('服务 /status 报会话明细',async()=>{const j:any=await (await fetch(SVC+'/status',{headers:{authorization:'Bearer 123456'}})).json();assert.equal(j.slots,2);assert.ok(Array.isArray(j.sessions));assert.ok(j.sessions.length>=1);assert.equal(typeof j.sessions[0].busy,'boolean')});
+test('服务 stream:false 回 JSON',async()=>{const r=await fetch(SVC+'/prompt',{method:'POST',headers:{'Content-Type':'application/json',authorization:'Bearer 123456'},body:JSON.stringify({session:'s7',prompt:'json please',stream:false,tools:TOOLS})});
 const j:any=await r.json();assert.equal(r.status,200);assert.match(j.text,/json please/);assert.equal(typeof j.gen,'number')});
 test('thinking 透传到 CLI(set_thinking_level)',async()=>{const r=await read(await post('s8',{messages:[{role:'user',content:'hi'}],reasoning_effort:'high'}));
 assert.match(r.txt,/\|LVL:high/,'CLI 应收到 thinking level')});
-test('finish_reason 透传(length)',async()=>{const r=await fetch(base+'/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json','x-session-id':'s9'},body:JSON.stringify({model:'freepi',stream:true,tools:TOOLS,messages:[{role:'user',content:'LONGOUT'}]})});
+test('finish_reason 透传(length)',async()=>{const r=await fetch(base+'/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json','x-session-id':'s9',authorization:'Bearer 123456'},body:JSON.stringify({model:'freepi',stream:true,tools:TOOLS,messages:[{role:'user',content:'LONGOUT'}]})});
 const t=await r.text();assert.match(t,/"finish_reason":"length"/)});
 test.after(()=>{(route('freepi') as any)?.close?.();gw.closeAllConnections();gw.close();svc.kill('SIGKILL');});
