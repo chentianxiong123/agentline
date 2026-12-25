@@ -39,11 +39,11 @@ if(resp){if(resp.error){log('resp-error',{id:rid,wait_s:+((Date.now()-t0)/1000).
 const fr=String(resp.reasoning_content||'');if(fr.length>sentR)send(protocol.chunk(rid,r,{reasoning_content:fr.slice(sentR)}));if(content.length>sent)send(protocol.chunk(rid,r,{content:content.slice(sent)}));
 log('resp',{id:rid,wait_s:+((Date.now()-t0)/1000).toFixed(3),chars:content.length,stream:true});
 if(resp.tool_calls)send(protocol.chunk(rid,r,{tool_calls:(resp.tool_calls as unknown[]).map((tc,i)=>({index:i,...(tc as object)}))}));
-send(protocol.chunk(rid,r,{},resp.tool_calls?'tool_calls':'stop'));
+send(protocol.chunk(rid,r,{},resp.tool_calls?'tool_calls':resp.finish==='length'?'length':'stop'));
 if(r.stream_options?.include_usage!==false)send(protocol.usageChunk(rid,r,resp,op.profile));
 res.end('data: [DONE]\n\n');return}
 if(Date.now()-lastBeat>15000){send(protocol.chunk(rid,r,{content:''}));lastBeat=Date.now()} await sleep(50)}
-send(protocol.chunk(rid,r,{},'stop'));res.end('data: [DONE]\n\n');return}
+log('timeout',{id:rid,stream:true});send({error:{message:'agent timeout: no reply within '+TIMEOUT+'s',code:'timeout'}});res.end('data: [DONE]\n\n');return}
 while(Date.now()-t0<TIMEOUT*1000){const resp=op.poll(rid);
 if(resp){if(resp.error)return json(res,502,{error:resp.error});log('resp',{id:rid,wait_s:+((Date.now()-t0)/1000).toFixed(3),chars:(resp.content||'').length});
 return json(res,200,protocol.completion(rid,r,resp,op.profile))}

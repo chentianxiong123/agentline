@@ -77,3 +77,10 @@ op.submit({messages:[{role:'user',content:'q'}],reasoning_effort:'high'} as any,
 assert.equal(calls.filter(x=>x.url.endsWith('/prompt')).pop().body.thinking,'high');
 op.submit({messages:[{role:'user',content:'q'}],reasoning:{effort:'low'}} as any,'s6');await wait();
 assert.equal(calls.filter(x=>x.url.endsWith('/prompt')).pop().body.thinking,'low')});
+
+/* ---------- 细节:历史截断 / 超时 ---------- */
+test('超长历史保尾部并带省略标记',async()=>{const calls=stubService([{type:'done',text:'ok',gen:1}]);const{op}=mk();await wait();
+const big='x'.repeat(150000);const msgs:any[]=[{role:'user',content:big},{role:'assistant',content:'a'},{role:'user',content:big},{role:'user',content:'tail'}];
+op.submit({messages:msgs} as any,'s9');await wait();
+const h=calls.filter(x=>x.url.endsWith('/prompt')).pop().body.history as string;
+assert.ok(h.length<=200000+30,'截到 200k 以内: '+h.length);assert.match(h,/更早的历史已省略/);assert.match(h,/tail$/)});

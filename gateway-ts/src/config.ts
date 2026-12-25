@@ -20,4 +20,4 @@ export function loadConfig(f=CONFIGF):Config{try{const j=JSON.parse(fs.readFileS
 export type Msg={role:string;content?:unknown;[k:string]:unknown};
 export type Img={type:'image';data:string;mimeType:string};
 export type Req={model?:string;messages?:Msg[];tools?:unknown[];stream?:boolean;stream_options?:{include_usage?:boolean};images?:Img[];[k:string]:unknown};
-export type Resp={content?:string;tool_calls?:unknown[];reasoning_content?:string;rounds?:number;usage?:unknown;error?:{message:string;code:string}};
+export type Resp={content?:string;tool_calls?:unknown[];reasoning_content?:string;rounds?:number;usage?:unknown;finish?:string;error?:{message:string;code:string}};

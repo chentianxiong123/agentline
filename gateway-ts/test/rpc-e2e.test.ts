@@ -44,4 +44,6 @@ test('服务 stream:false 回 JSON',async()=>{const r=await fetch(SVC+'/prompt',
 const j:any=await r.json();assert.equal(r.status,200);assert.match(j.text,/json please/);assert.equal(typeof j.gen,'number')});
 test('thinking 透传到 CLI(set_thinking_level)',async()=>{const r=await read(await post('s8',{messages:[{role:'user',content:'hi'}],reasoning_effort:'high'}));
 assert.match(r.txt,/\|LVL:high/,'CLI 应收到 thinking level')});
+test('finish_reason 透传(length)',async()=>{const r=await fetch(base+'/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json','x-session-id':'s9'},body:JSON.stringify({model:'freepi',stream:true,tools:TOOLS,messages:[{role:'user',content:'LONGOUT'}]})});
+const t=await r.text();assert.match(t,/"finish_reason":"length"/)});
 test.after(()=>{(route('freepi') as any)?.close?.();gw.closeAllConnections();gw.close();svc.kill('SIGKILL');});

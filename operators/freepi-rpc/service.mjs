@@ -70,7 +70,7 @@ function onEvent(s, ev) {
     const reasoning = parts.filter(p => p.type === 'thinking' || p.type === 'reasoning').map(p => p.thinking ?? p.text).join('');
     r.done = true;
     if (!text && a?.errorMessage) return finish(s, { error: String(a.errorMessage) });
-    finish(s, { text, reasoning });
+    finish(s, { text, reasoning, finish: String(a?.stopReason || '') });
   }
 }
 function finish(s, out) {

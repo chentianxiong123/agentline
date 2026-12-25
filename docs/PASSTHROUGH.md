@@ -26,7 +26,7 @@
 | `content` | ✅ | ✅ | ✅ |
 | `reasoning_content` | ❌（接线员只回文本） | ✅ | ✅ |
 | `tool_calls` | ✅ | ✅ | ✅ |
-| `finish_reason`（stop / tool_calls） | ✅ | ✅ | ✅ |
+| `finish_reason`（stop / tool_calls / **length**） | ✅ stop | ✅ 含 length | ✅ stop |
 | 流式增量 | 文本 partial | ✅ text/thinking + 15s 心跳 | ✅ `/event` 订阅 |
 | 错误 | ✅ | ✅ `freepi_error`（含 409 槽位原文） | ✅ `deveco_error` |
 | `usage` | 全假 | 全假 | 全假（docs/USAGE.md，故意） |
@@ -48,5 +48,8 @@
 - deveco `system` 变化重发（之前只首轮发一次）
 - deveco 新会话（含 404 重建）补全整段历史
 - 图片：RPC `prompt.images`、deveco `FilePart`
+- RPC `finish_reason` 透传 `length`（CLI 的 stopReason），网关不再一律 stop
+- 流式超时改成回 `{error:{code:'timeout'}}`（之前静默 `finish_reason:stop` = 空回复）
+- RPC 整段历史超 200k 字符截尾（保最新，带“更早历史已省略”标记）
 
 对应测试：`test/rpc.test.ts`、`test/rpc-e2e.test.ts`、`test/deveco.test.ts`（全套 188 例）。

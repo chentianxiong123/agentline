@@ -24,10 +24,11 @@ base(){return (this.cfg.url||'').replace(/\/$/,'')}
 headers(){return {'Content-Type':'application/json',...(process.env.AGENTLINE_TOKEN?{authorization:'Bearer '+process.env.AGENTLINE_TOKEN}:{})}}
 promptOf(msgs:any[]){const parts=(c:unknown)=>Array.isArray(c)?(c as any[]).map(x=>String(x?.text||'')).join('\n'):String(c||'');
 return msgs.map(m=>parts(m.content)).filter(Boolean).join('\n')}
-historyOf(msgs:any[]){return msgs.map(m=>{
+historyOf(msgs:any[]){const MAXH=200000;const s=msgs.map(m=>{
 if(m.role==='tool'){const t=this.promptOf([m]);return t?`[tool result]\n`+t:''}
 const t=this.promptOf([m]);const tcs=((m as any).tool_calls||[]).map((tc:any)=>`[tool call ${tc?.function?.name}] ${tc?.function?.arguments}`);
-return [t?`[${m.role}]\n`+t:'',...tcs].filter(Boolean).join('\n')}).filter(Boolean).join('\n\n')}
+return [t?`[${m.role}]\n`+t:'',...tcs].filter(Boolean).join('\n')}).filter(Boolean).join('\n\n');
+return s.length>MAXH?'…(更早的历史已省略)…\n'+s.slice(-MAXH):s}
 systemOf(msgs:any[]){return msgs.filter(m=>m.role==='system').map(m=>this.promptOf([m])).filter(Boolean).join('\n\n')}
 /* ---------- 提交 ---------- */
 submit(req:Req,sessionId?:string){const rid=crypto.randomUUID().replace(/-/g,'').slice(0,16);const msgs=req.messages||[];
@@ -54,7 +55,7 @@ if(j.gen!==undefined)this.gen.set(sid,Number(j.gen));
 if(j.type==='delta')this.textPartial.set(rid,(this.textPartial.get(rid)||'')+String(j.text||''));
 else if(j.type==='thinking')this.reasoning.set(rid,(this.reasoning.get(rid)||'')+String(j.text||''));
 else if(j.type==='done'){const text=String(j.text||this.textPartial.get(rid)||''),reasoning=String(j.reasoning||this.reasoning.get(rid)||'');
-this.done.set(fin(),j.error?{content:'',error:{message:String(j.error),code:'freepi_error'}}:{content:text,reasoning_content:(reasoning&&reasoning!==text)?reasoning:undefined})}}}}
+this.done.set(fin(),j.error?{content:'',error:{message:String(j.error),code:'freepi_error'}}:{content:text,reasoning_content:(reasoning&&reasoning!==text)?reasoning:undefined,finish:String(j.finish||'')})}}}}
 catch(e){this.done.set(fin(),{content:'',error:{message:'rpc_service: '+String((e as Error).message||e),code:'freepi_error'}})}}
 /* ---------- 工具回调(网关 /tool-call 调用) ---------- */
 toolCall(name:string,args:unknown,sessionID?:string){return new Promise<string>((resolve,reject)=>{

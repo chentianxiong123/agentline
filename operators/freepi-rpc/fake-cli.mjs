@@ -22,7 +22,7 @@ async function run(id, message, images) {
   } else reply = 'ECHO:' + message + (images?.length ? '|IMG' + images.length : '') + (level ? '|LVL:' + level : '');
   text(reply);
   out({ type: 'message_end' });
-  out({ type: 'agent_end', messages: [{ role: 'assistant', content: [{ type: 'text', text: reply }] }] });
+  out({ type: 'agent_end', messages: [{ role: 'assistant', content: [{ type: 'text', text: reply }], stopReason: /LONGOUT/.test(message) ? 'length' : 'stop' }] });
   out({ type: 'agent_settled', messages: [{ role: 'assistant', content: [{ type: 'text', text: reply }] }] });
 }
 process.stdin.setEncoding('utf8');
