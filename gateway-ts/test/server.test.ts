@@ -10,7 +10,7 @@ else res.end(JSON.stringify({text:'echo:'+p,usage:{input:5,cacheRead:0,cacheWrit
 await new Promise<void>(r=>bridge.listen(0,'127.0.0.1',r));
 process.env.AGENTLINE_FREEPI_URL=`http://127.0.0.1:${(bridge.address() as any).port}`;
 process.env.AGENTLINE_FREEPI_MODEL='agentline/deepseek-v4-flash';
-const {createServer}=await import('../src/server.ts');
+const {createServer}=await import('../src/server.ts');(await import('../src/operators.ts')).resetRoutes({rpc:[]});
 const gw=createServer();await new Promise<void>(r=>gw.listen(0,'127.0.0.1',r));gwPort=(gw.address() as any).port;
 const base=`http://127.0.0.1:${gwPort}`;
 test('healthz和models',async()=>{assert.equal((await (await fetch(base+'/healthz')).json()).ok,true);

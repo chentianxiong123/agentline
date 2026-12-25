@@ -6,7 +6,7 @@ seen.push({headers:req.headers,body:JSON.parse(b)});res.setHeader('Content-Type'
 res.end(JSON.stringify({choices:[{message:{content:'up-ok'}}]}))});
 await new Promise<void>(r=>up.listen(0,'127.0.0.1',r));
 process.env.AGENTLINE_ROUTES=`agentline/muse-spark-1.3=http://127.0.0.1:${(up.address() as any).port},agentline/DeepSeek-V4.1-Flash-1017=http://127.0.0.1:${(up.address() as any).port}`;
-const {createServer}=await import('../src/server.ts');
+const {createServer}=await import('../src/server.ts');(await import('../src/operators.ts')).resetRoutes({rpc:[]});
 const gw=createServer();await new Promise<void>(r=>gw.listen(0,'127.0.0.1',r));
 const base=`http://127.0.0.1:${(gw.address() as any).port}`;
 const post=(body:any,headers:any={})=>fetch(base+'/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(body)});

@@ -1,6 +1,6 @@
 import test from 'node:test'; import assert from 'node:assert'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import http from 'node:http';
 process.env.AGENTLINE_HOME=fs.mkdtempSync(path.join(os.tmpdir(),'al-'));
-const {DevecoOperator,BridgeOperator}=await import('../src/operators.ts');
+const {DevecoOperator,BridgeOperator,resetRoutes}=await import('../src/operators.ts');resetRoutes({rpc:[]});
 const sleep=(ms:number)=>new Promise(r=>setTimeout(r,ms));
 async function mockDeveco(){let n=0;const s=http.createServer(async(req,res)=>{let b='';for await(const c of req)b+=c;
 res.setHeader('Content-Type','application/json');

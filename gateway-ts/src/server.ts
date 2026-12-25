@@ -9,12 +9,12 @@ const auth=(req:http.IncomingMessage)=>!TOKEN||req.headers.authorization==='Bear
 async function body(req:http.IncomingMessage){const cs:Buffer[]=[];let n=0;for await(const c of req){n+=(c as Buffer).length;if(n>8*1024*1024)throw new Error('body too large');cs.push(c as Buffer);}
 return JSON.parse(Buffer.concat(cs).toString()||'{}')}
 export function createServer(){return http.createServer(async(req,res)=>{try{await handle(req,res)}catch(e){console.error('server error',e);if(!res.headersSent)json(res,500,{error:{message:String(e),code:'internal_error'}});else res.end()}})}
-async function handle(req:http.IncomingMessage,res:http.ServerResponse){const p=(req.url||'').replace(/\/$/,'')||'/';
+async function handle(req:http.IncomingMessage,res:http.ServerResponse){const p=((req.url||'').split('?')[0]).replace(/\/$/,'')||'/';
 if(req.method==='GET'&&(p==='/v1/models'||p==='/models')){if(!auth(req))return json(res,401,{error:{message:'unauthorized'}});
 return json(res,200,{object:'list',data:[...operators.ROUTES.keys()].map(id=>({id,object:'model',owned_by:'agentline'}))})}
 if(req.method==='GET'&&p==='/healthz')return json(res,200,{ok:true,sha:process.env.AGENTLINE_SHA||'unknown',uptime:Math.round(process.uptime())});
 if(req.method==='POST'&&p==='/tool-call'){/* LAN bridge callback: freepi bridge sends no token, deveco sends token; chat endpoint stays authed */const b=await body(req);
-const ops=[...new Set(operators.ROUTES.values())];const op=(b.sessionID?ops.find(o=>o instanceof operators.DevecoOperator&&o.ownsSession(String(b.sessionID))):undefined)||ops.find(o=>o instanceof operators.BridgeOperator)||ops.find(o=>o.toolCall);if(op?.toolCall){const r=await op.toolCall(String(b.name),b.arguments||{},b.sessionID);return json(res,200,{result:r})}
+const ops=[...new Set(operators.ROUTES.values())];const qs=(req.url.split('?')[1]||'');const qsid=new URLSearchParams(qs).get('s')||String(b.sessionID||'');/* RPC 线 callback 带 ?s=<网关session>,按它精确路由 */const op=(qsid?ops.find(o=>typeof (o as any).ownsSession==='function'&&(o as any).ownsSession(qsid)):undefined)||ops.find(o=>o instanceof operators.BridgeOperator)||ops.find(o=>o.toolCall);if(op?.toolCall){const r=await op.toolCall(String(b.name),b.arguments||{},b.sessionID);return json(res,200,{result:r})}
 return json(res,404,{error:{message:'no bridge operator'}})}
 if(req.method==='POST'&&p==='/text-partial'){const b=await body(req);for(const op of operators.ROUTES.values())if(op instanceof operators.BridgeOperator)op.pushText(String(b.delta||''));return json(res,200,{ok:true})}
 if(req.method==='POST'&&p==='/reasoning-partial'){const b=await body(req);for(const op of operators.ROUTES.values())if(op instanceof operators.BridgeOperator)op.pushReasoning(String(b.delta||''));return json(res,200,{ok:true})}

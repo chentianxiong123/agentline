@@ -1,6 +1,6 @@
 import test from 'node:test'; import assert from 'node:assert'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import http from 'node:http';
 process.env.AGENTLINE_HOME=fs.mkdtempSync(path.join(os.tmpdir(),'al-'));
-const {BridgeOperator,QueueOperator}=await import('../src/operators.ts');
+const {BridgeOperator,QueueOperator,resetRoutes}=await import('../src/operators.ts');resetRoutes({rpc:[]});
 const sleep=(ms:number)=>new Promise(r=>setTimeout(r,ms));
 async function mockBridge(handler:(prompt:string)=>unknown){const prompts:string[]=[];
 const s=http.createServer(async(req,res)=>{let b='';for await(const c of req)b+=c;const p=JSON.parse(b).prompt;prompts.push(p);
