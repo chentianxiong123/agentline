@@ -1,0 +1,134 @@
+/* AgentLine RPC 服务(常驻在华为机):
+ *   网关 --HTTP/SSE--> 本服务 --stdin/stdout JSON--> free-pi-cli(FREEPI_RPC=1)
+ * 服务自己管 CLI 进程池:每 session 一条进程、工具/system 变更才重发 setup、
+ * 空闲回收、槽位上限(踢最久空闲会话)、优雅退出。网关不再 ssh 起进程。
+ *
+ * POST /prompt {session,prompt,tools?,system?,callback?,stream?} -> SSE(delta/thinking/done/error) | JSON
+ * POST /abort {session}   POST /close {session}
+ * GET  /healthz           GET /status
+ */
+import { createServer } from 'node:http';
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const CFGF = process.env.AGENTLINE_RPC_CONFIG || path.join(HERE, 'service.config.json');
+const CFG = (() => { try { return JSON.parse(fs.readFileSync(CFGF, 'utf8')); } catch { return {}; } })();
+const PORT = CFG.port ?? 8330;
+const MAX = CFG.max_sessions ?? 4;
+const IDLE = (CFG.idle_min ?? 10) * 60000;
+const CLI = CFG.cli || 'free-pi-cli';
+const CLI_ARGS = CFG.cli_args || ['--model', CFG.model || 'ling-3.1-flash'];
+const CWD = CFG.cwd || '/root';
+const TOKEN = CFG.token || '';
+const started = Date.now();
+const sessions = new Map();   // sid -> {sid,proc,buf,toolsKey,systemKey,busy,timer,lastUsed,req}
+const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
+const json = (res, code, o) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
+
+function spawnCli(s) {
+  const p = spawn(CLI, CLI_ARGS, { cwd: CWD, stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, FREEPI_RPC: '1', FREEPI_NO_LOOP_GUARD: '1' } });
+  p.stderr.on('data', d => log('cli-stderr', s.sid, String(d).slice(0, 160)));
+  p.stdout.on('data', d => {
+    s.buf += d; let i;
+    while ((i = s.buf.indexOf('\n')) >= 0) {
+      const line = s.buf.slice(0, i); s.buf = s.buf.slice(i + 1);
+      let ev; try { ev = JSON.parse(line); } catch { continue; }
+      onEvent(s, ev);
+    }
+  });
+  p.on('close', () => { log('cli-exit', s.sid); if (s.req) finish(s, { error: 'cli exited' }); sessions.delete(s.sid); });
+  return p;
+}
+function ensure(sid) {
+  const cur = sessions.get(sid);
+  if (cur && cur.proc.exitCode === null) return cur;
+  const live = [...sessions.values()].filter(x => x.proc.exitCode === null);
+  if (live.length >= MAX) {
+    const victim = live.filter(x => !x.busy).sort((a, b) => a.lastUsed - b.lastUsed)[0];
+    if (!victim) return null;                       // 全在忙 -> 429
+    log('evict', victim.sid); close(victim.sid);
+  }
+  const prev = sessions.get(sid);
+  const s = { sid, proc: null, buf: '', toolsKey: '', systemKey: '', busy: false, timer: null, lastUsed: Date.now(), req: null, gen: (prev?.gen || 0) + 1 };
+  s.proc = spawnCli(s); sessions.set(sid, s);
+  log('spawn', sid, 'sessions=' + (live.length + 1) + '/' + MAX);
+  return s;
+}
+function onEvent(s, ev) {
+  const r = s.req; if (!r || r.done) return;
+  if (ev.type === 'message_update') {
+    const e = ev.assistantMessageEvent;
+    if (e?.type === 'text_delta') r.send({ type: 'delta', text: e.delta });
+    else if (e?.type === 'thinking_delta') r.send({ type: 'thinking', text: e.delta });
+  } else if (ev.type === 'agent_end' || ev.type === 'agent_settled') {
+    const a = [...(ev.messages || [])].reverse().find(m => m?.role === 'assistant');
+    const parts = Array.isArray(a?.content) ? a.content : [];
+    const text = parts.filter(p => p.type === 'text').map(p => p.text).join('');
+    const reasoning = parts.filter(p => p.type === 'thinking' || p.type === 'reasoning').map(p => p.thinking ?? p.text).join('');
+    r.done = true;
+    if (!text && a?.errorMessage) return finish(s, { error: String(a.errorMessage) });
+    finish(s, { text, reasoning });
+  }
+}
+function finish(s, out) {
+  const r = s.req; s.req = null; s.busy = false; s.lastUsed = Date.now(); arm(s);
+  try { r.end({ gen: s.gen, ...out }); } catch {}
+}
+function close(sid) {
+  const s = sessions.get(sid); if (!s) return;
+  clearTimeout(s.timer);
+  try { s.proc.stdin.end(); } catch {}
+  try { s.proc.kill(); } catch {}
+  sessions.delete(sid); log('close', sid);
+}
+function arm(s) { clearTimeout(s.timer); if (!IDLE) return; s.timer = setTimeout(() => { if (!s.busy) close(s.sid); }, IDLE); s.timer.unref?.(); }
+function write(s, obj) { s.proc.stdin.write(JSON.stringify(obj) + '\n'); }
+
+async function handle(req, res) {
+  const p = (req.url || '').split('?')[0];
+  if (TOKEN && (req.headers.authorization || '') !== 'Bearer ' + TOKEN) return json(res, 401, { error: 'unauthorized' });
+  if (req.method === 'GET' && p === '/healthz') return json(res, 200, { ok: true, sessions: sessions.size, slots: MAX, uptime: Math.round((Date.now() - started) / 1000) });
+  if (req.method === 'GET' && p === '/status') return json(res, 200, { slots: MAX, sessions: [...sessions.values()].map(s => ({ sid: s.sid, busy: s.busy, idle_ms: Date.now() - s.lastUsed, pid: s.proc.pid })) });
+  let body = ''; for await (const c of req) body += c;
+  let b = {}; try { b = JSON.parse(body || '{}'); } catch { return json(res, 400, { error: 'bad json' }); }
+  if (req.method === 'POST' && p === '/close') { close(String(b.session || '')); return json(res, 200, { ok: true }); }
+  if (req.method === 'POST' && p === '/abort') {
+    const s = sessions.get(String(b.session || ''));
+    if (s?.proc.exitCode === null) { try { write(s, { type: 'abort' }); } catch {} }
+    return json(res, 200, { ok: true });
+  }
+  if (req.method !== 'POST' || p !== '/prompt') return json(res, 404, { error: 'not found' });
+
+  const sid = String(b.session || 'default');
+  const s = ensure(sid);
+  if (!s) return json(res, 429, { error: 'all ' + MAX + ' CLI slots busy, retry later' });
+  if (s.busy) return json(res, 429, { error: 'session busy: ' + sid });
+
+  const stream = b.stream !== false;
+  const r = { done: false, send: () => {}, end: () => {} };
+  if (stream) {
+    res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' });
+    r.send = o => res.write('data: ' + JSON.stringify(o) + '\n\n');
+    r.end = o => { res.write('data: ' + JSON.stringify({ type: 'done', ...o }) + '\n\n'); res.end(); };
+  } else {
+    r.end = o => json(res, 200, o);
+  }
+  s.req = r; s.busy = true; s.lastUsed = Date.now();
+  const tools = Array.isArray(b.tools) ? b.tools : [];
+  const system = typeof b.system === 'string' ? b.system : '';
+  const tk = JSON.stringify({ c: b.callback || '', t: tools });
+  if (tk !== s.toolsKey || system !== s.systemKey) {
+    write(s, { id: 'setup-' + sid, type: 'prompt', message: '/agentline-setup ' + JSON.stringify({ callback: b.callback || '', tools, system }) });
+    s.toolsKey = tk; s.systemKey = system;
+  }
+  /* gen 对不上(服务这边换过进程)=> 网关这次给的 history 才是完整上下文 */
+  const useHistory = Number(b.gen ?? -1) !== s.gen && typeof b.history === 'string' && b.history;
+  write(s, { id: String(b.id || sid), type: 'prompt', message: String(useHistory ? b.history : (b.prompt || '')) });
+}
+
+createServer((req, res) => { handle(req, res).catch(e => { log('handler-error', e.message); try { json(res, 500, { error: String(e) }); } catch {} }); })
+  .listen(PORT, '0.0.0.0', () => log('agentline-rpc service on :' + PORT, 'slots=' + MAX, 'idle_min=' + IDLE / 60000));
+for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { for (const sid of [...sessions.keys()]) close(sid); process.exit(0); });

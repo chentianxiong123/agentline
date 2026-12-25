@@ -4,7 +4,7 @@
 
 拓扑:pi -> new-api(渠道24 agentline) -> 客户端网关(meilan 8327,唯一入口,剥增量/绑 x-session-id/按 model 分发) -> 三条线:
 - muse 线:VM muse网关 8317,队列+接线员。见 operators/muse-queue/README.md
-- freepi 线:meilan freepi网关 8328 -> ssh 华为机 `FREEPI_RPC=1 free-pi-cli`(2026-12-25 全量迁 RPC:无 tmux、无 8318,插件在 RPC 进程内代理客户端工具)。见 operators/freepi-rpc/README.md
+- freepi 线:meilan freepi网关 8328 --HTTP/SSE--> 华为机 **agentline-rpc 服务:8330**(管 free-pi-cli 池,`FREEPI_RPC=1`;无 tmux、无 8318,插件在 RPC 进程内代理客户端工具)。见 operators/freepi-rpc/README.md
 - deveco 线:meilan deveco网关 8329 -> 华为机桥 8319 -> deveco serve 4096。见 operators/deveco-bridge/README.md
 
 客户端网关环境变量:AGENTLINE_PORT=8327 AGENTLINE_SEEN_FILE=/opt/agentline-gateway/seen.json AGENTLINE_ROUTES 按 model 指向三条线网关。

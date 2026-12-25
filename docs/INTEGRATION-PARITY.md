@@ -5,8 +5,8 @@
 | 能力 | 老 TUI 桥 `operators/freepi-bridge` | 华为 OpenCode/DevEco `operators/deveco-bridge/plugin.mjs` | freepi RPC（现网） `operators/freepi-rpc` |
 |---|---|---|---|
 | 宿主进程 | free-pi **TUI**（tmux 常驻）+ 插件 | deveco serve（OpenCode 插件 API） | free-pi-cli **headless**（`FREEPI_RPC=1`）+ 插件 |
-| 网关 → agent | HTTP `POST :8318/prompt` | HTTP `POST :8319/session/<id>/message` | ssh stdin JSON `{"type":"prompt"}` |
-| agent → 网关 | HTTP 响应，**整段** | HTTP 响应，**整段** | stdout 事件流（JSON 行） |
+| 网关 → agent | HTTP `POST :8318/prompt` | HTTP `POST :8319/session/<id>/message` | HTTP/SSE `POST :8330/prompt`(华为机服务) |
+| agent → 网关 | HTTP 响应，**整段** | HTTP 响应，**整段** | 服务把 CLI 的 stdout 事件流转成 SSE 增量 |
 | 流式增量 | ✗（官方无进程外增量，README 已放弃） | ✗ | ✓ `text_delta`/`thinking_delta`（provider 给就有；结果以 `agent_end` 为准） |
 | 客户端工具 | 4 个通用（read/bash/edit/write）+ 请求里的动态工具 | 4 个 typed（`pi_read/pi_bash/pi_edit/pi_write`） | 请求里的动态工具，**schema 照抄客户端** |
 | 工具回调路由 | 全局单 pending（单会话） | `ctx.sessionID` 放进 body | `callback?s=<网关session>`，`/tool-call` 精确路由 |
@@ -16,9 +16,9 @@
 | 会话切换 | `/agentline-session` 命令 | — | ✓ 同命令保留 |
 | 取消 | 断 HTTP 连接 | — | `{"type":"abort"}`（不杀进程，槽位靠 idle 回收） |
 | 用量 | 全假（固定节奏） | 全假 | 全假（真 usage 不透传，见 docs/USAGE.md） |
-| 进程模型 | 1 个常驻 TUI | 1 个常驻 serve | **1 pi session = 1 CLI**（Freepi 槽位上限 4，`idle_min` 到点关 stdin 释放） |
-| 部署形态 | tmux + 端口 8318 | serve:4096 + 桥:8319 | 纯 ssh，无 tmux、无端口 |
-| 健康检查 | 插件 `/healthz` | 桥 `/healthz` | 网关 `/healthz` + 进程退出自动重拉 |
+| 进程模型 | 1 个常驻 TUI | 1 个常驻 serve | 常驻服务管 CLI 池（槽位上限 4，满了踢最久空闲会话，`idle_min` 回收） |
+| 部署形态 | tmux + 端口 8318 | serve:4096 + 桥:8319 | 华为机服务:8330 + 30s 巡检脚本，无 tmux |
+| 健康检查 | 插件 `/healthz` | 桥 `/healthz` | 服务 `/healthz` `/status` + supervisor 巡检拉起 |
 | 错误透传 | `bridge_error` | `deveco_error` | `freepi_error`（含 409 槽位原文，不再空回复） |
 | 测试手段 | 无（靠真跑） | 无 | `test/plugin.test.ts`（假 pi）+ `test/rpc-e2e.test.ts`（假 CLI 跑真网关） |
 

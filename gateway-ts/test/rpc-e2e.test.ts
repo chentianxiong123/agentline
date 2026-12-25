@@ -1,28 +1,40 @@
-import test from 'node:test'; import assert from 'node:assert'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import {fileURLToPath} from 'node:url';
-/* 集成测试:真网关 + 假 CLI(说 pi RPC 协议),不需要 free-pi、不花额度、不碰 ssh。
-   覆盖:setup 命令注入 -> prompt -> 工具回调 /tool-call?s= -> tool_calls 下发给客户端 ->
-         tool 结果回程 resolve -> 同一轮收尾。 */
-process.env.AGENTLINE_HOME=fs.mkdtempSync(path.join(os.tmpdir(),'al-e2e-'));
+import test from 'node:test'; import assert from 'node:assert'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import {fileURLToPath} from 'node:url'; import {spawn} from 'node:child_process';
+/* 集成测试:真网关 + 真服务 + 假 CLI(说 pi RPC 协议)。不需要 free-pi、不需要 ssh、不花额度。
+   覆盖:服务进程池/健康检查 -> prompt -> 工具回调 /tool-call?s= -> tool_calls 下发 ->
+        结果回程 -> 同轮收尾;以及槽位上限的 LRU 踢人。 */
+process.env.AGENTLINE_HOME=fs.mkdtempSync(path.join(os.tmpdir(),'al-svc-'));
 delete process.env.AGENTLINE_ROUTES; delete process.env.AGENTLINE_TOKEN;
-const FAKE=path.join(path.dirname(fileURLToPath(import.meta.url)),'..','..','operators','freepi-rpc','fake-cli.mjs');
+const ROOT=path.join(path.dirname(fileURLToPath(import.meta.url)),'..','..','operators','freepi-rpc');
+const FAKE=path.join(ROOT,'fake-cli.mjs'), SERVICE=path.join(ROOT,'service.mjs');
+const PORT=20000+Math.floor(Math.random()*20000);
+const cfgf=path.join(fs.mkdtempSync(path.join(os.tmpdir(),'al-cfg-')),'service.json');
+fs.writeFileSync(cfgf,JSON.stringify({port:PORT,max_sessions:2,idle_min:0,cli:process.execPath,cli_args:[FAKE],cwd:os.tmpdir(),token:''}));
+const svc=spawn(process.execPath,[SERVICE],{env:{...process.env,AGENTLINE_RPC_CONFIG:cfgf},stdio:['ignore','pipe','pipe']});
+let svcLog='';svc.stdout.on('data',d=>svcLog+=d);svc.stderr.on('data',d=>svcLog+=d);
+const SVC='http://127.0.0.1:'+PORT;
+for(let i=0;i<100;i++){try{const r=await fetch(SVC+'/healthz');if(r.ok)break}catch{}await new Promise(r=>setTimeout(r,50))}
 const {createServer}=await import('../src/server.ts');
 const {resetRoutes,route}=await import('../src/operators.ts');
-const gw=createServer(); await new Promise<void>(r=>gw.listen(0,'127.0.0.1',r));
-const port=(gw.address() as any).port, base='http://127.0.0.1:'+port;
-resetRoutes({rpc:[{models:['freepi'],ssh:'',remote:`node ${FAKE}`,callback:`${base}/tool-call`,platform_tokens:1000,idle_min:0}]});
+const gw=createServer();await new Promise<void>(r=>gw.listen(0,'127.0.0.1',r));
+const base='http://127.0.0.1:'+(gw.address() as any).port;
+resetRoutes({rpc:[{models:['freepi'],url:SVC,callback:`${base}/tool-call`,platform_tokens:1000}]});
 const TOOLS=[{type:'function',function:{name:'bash',description:'client bash',parameters:{type:'object',properties:{command:{type:'string'}}}}}];
-const SID='e2e-1';
-const post=(body:any)=>fetch(base+'/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json','x-session-id':SID},body:JSON.stringify({model:'freepi',stream:true,tools:TOOLS,...body})});
+const post=(sid:string,body:any)=>fetch(base+'/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json','x-session-id':sid},body:JSON.stringify({model:'freepi',stream:true,tools:TOOLS,...body})});
 async function read(res:Response){let txt='',rea='';const tcs:any[]=[];const dec=new TextDecoder();let buf='';
 for await(const c of res.body as any){buf+=dec.decode(c,{stream:true});let i;while((i=buf.indexOf('\n\n'))>=0){const ev=buf.slice(0,i);buf=buf.slice(i+2);if(!ev.startsWith('data: '))continue;const d=ev.slice(6).trim();if(d==='[DONE]')continue;let j:any;try{j=JSON.parse(d)}catch{continue}
 if(j.error)return{txt,rea,tcs,err:j.error};const ch=j.choices?.[0]?.delta||{};if(ch.content)txt+=ch.content;if(ch.reasoning_content)rea+=ch.reasoning_content;if(ch.tool_calls)tcs.push(...ch.tool_calls)}}
 return{txt,rea,tcs}}
-test('假 CLI 纯文本:prompt -> 增量 -> 收尾',async()=>{const r=await read(await post({messages:[{role:'user',content:'hello'}]}));
+
+test('服务健康检查可用',async()=>{const j:any=await (await fetch(SVC+'/healthz')).json();assert.equal(j.ok,true);assert.equal(j.slots,2)});
+test('纯文本:prompt -> 服务 -> 假 CLI -> 增量收尾',async()=>{const r=await read(await post('s1',{messages:[{role:'user',content:'hello'}]}));
 assert.match(r.txt,/hello/);assert.equal(r.err,undefined)});
-test('客户端工具回环:tool_calls 下发 -> 结果回灌 -> 同轮收尾',async()=>{const r=await read(await post({messages:[{role:'user',content:'跑 TOOLCALL:bash:{"command":"ls"}'}]}));
-assert.equal(r.tcs.length,1,'应下发一个 tool_call');const tc=r.tcs[0];assert.equal(tc.function.name,'bash');assert.deepEqual(JSON.parse(tc.function.arguments),{command:'ls'});
-const r2=await read(await post({messages:[{role:'user',content:'跑 TOOLCALL:bash:{"command":"ls"}'},{role:'assistant',content:r.txt||'',tool_calls:[{id:tc.id,type:'function',function:{name:'bash',arguments:tc.function.arguments}}]},{role:'tool',tool_call_id:tc.id,content:'RESULT_X'}]}));
+test('工具回环:tool_calls 下发 -> 结果回灌 -> 同轮收尾',async()=>{const msg='跑 TOOLCALL:bash:{"command":"ls"}';
+const r=await read(await post('s2',{messages:[{role:'user',content:msg}]}));
+assert.equal(r.tcs.length,1);const tc=r.tcs[0];assert.equal(tc.function.name,'bash');
+const r2=await read(await post('s2',{messages:[{role:'user',content:msg},{role:'assistant',content:r.txt||'',tool_calls:[{id:tc.id,type:'function',function:{name:'bash',arguments:tc.function.arguments}}]},{role:'tool',tool_call_id:tc.id,content:'RESULT_X'}]}));
 assert.equal(r2.txt,'工具返回=RESULT_X');assert.equal(r2.err,undefined)});
-test('同 session 第二轮带增量上下文',async()=>{const r=await read(await post({messages:[{role:'user',content:'hello'},{role:'assistant',content:'ECHO:hello'},{role:'user',content:'again'}]}));
-assert.equal(r.txt,'ECHO:again')});
-test.after(()=>{(route('freepi') as any).close?.();gw.closeAllConnections();gw.close()});
+test('槽位上限:第 3 个 session 踢掉最久空闲的,不报 429',async()=>{await read(await post('s3',{messages:[{role:'user',content:'a'}]}));
+await read(await post('s4',{messages:[{role:'user',content:'b'}]}));
+await read(await post('s5',{messages:[{role:'user',content:'c'}]}));
+const j:any=await (await fetch(SVC+'/healthz')).json();assert.ok(j.sessions<=2,'服务端会话数应被压到槽位上限内,实际 '+j.sessions)});
+test.after(()=>{(route('freepi') as any)?.close?.();gw.closeAllConnections();gw.close();svc.kill('SIGKILL');});

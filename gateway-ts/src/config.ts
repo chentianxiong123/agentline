@@ -13,7 +13,7 @@ export const GROWTH_CAP=+(process.env.AGENTLINE_GROWTH_CAP||660000);
 export const IMGDIR=path.join(HOME,'images');
 // 一切皆配置:代码同级 agentline.config.json,不新增环境变量。
 export const CONFIGF=path.join(path.dirname(fileURLToPath(import.meta.url)),'..','agentline.config.json');
-export type RpcRoute={models:string[];ssh:string;remote:string;callback?:string;platform_tokens?:number;idle_min?:number};
+export type RpcRoute={models:string[];url:string;callback?:string;platform_tokens?:number};
 export type Config={rpc:RpcRoute[]};
 export function loadConfig(f=CONFIGF):Config{try{const j=JSON.parse(fs.readFileSync(f,'utf8'));return{rpc:Array.isArray(j.rpc)?j.rpc:[]}}catch{return{rpc:[]}}}
 export type Msg={role:string;content?:unknown;[k:string]:unknown};

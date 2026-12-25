@@ -1,12 +1,10 @@
 {
-  "_readme": "网关配置。rpc 数组每项 {models, ssh, remote, callback, platform_tokens?, idle_min?}（idle_min: 空闲多少分钟关 CLI 释放 Freepi 槽位,缺省 10,0/负数=不回收）;models 里写了的模型名后注册即取代同名 HTTP 桥路由。callback 是网关自己的 LAN 地址 + /tool-call(插件回调工具用,自动带 ?s=<session>)。改完重启网关生效。",
+  "_readme": "网关配置。rpc 数组每项 {models, url, callback, platform_tokens?}:url 是华为机 agentline-rpc 服务(服务自己管 CLI 池/槽位/空闲回收),callback 是本网关 LAN 地址 + /tool-call(插件回调工具用,自动带 ?s=<session>)。models 后注册即取代同名 HTTP 桥路由。改完重启网关生效。",
   "rpc": [
     {
       "models": ["agentline/freepi-rpc", "freepi", "agentline/deepseek-v4-flash", "agentline/deepseek-v4.1-flash-1214"],
-      "ssh": "huawei-debian3",
-      "remote": "cd /root; FREEPI_RPC=1 FREEPI_NO_LOOP_GUARD=1 exec free-pi-cli --model ling-3.1-flash",
+      "url": "http://192.168.31.253:8330",
       "callback": "http://192.168.31.213:8328/tool-call",
-      "idle_min": 10,
       "platform_tokens": 12000
     }
   ]

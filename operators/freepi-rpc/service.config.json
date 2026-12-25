@@ -1,0 +1,10 @@
+{
+  "_readme": "RPC 服务配置(跑在华为机)。port/max_sessions/idle_min/cli/model/cwd/token;改完重启服务生效。",
+  "port": 8330,
+  "max_sessions": 4,
+  "idle_min": 10,
+  "cli": "free-pi-cli",
+  "model": "ling-3.1-flash",
+  "cwd": "/root",
+  "token": "123456"
+}

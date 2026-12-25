@@ -1,13 +1,54 @@
-# freepi-rpc operator（2026-12-25 全量迁移：freepi 线就是这条）
+# freepi-rpc（2026-12-26：改成**常驻服务**，freepi 线就是这条）
 
-和 `freepi-bridge` 走两条路，目的相同（让 pi 经网关用上 free-pi），方法不同：
+网关不再 ssh 起进程。华为机上跑一个常驻服务 `service.mjs`，它管 free-pi-cli 进程池：
 
-| | freepi-bridge | freepi-rpc |
-|---|---|---|
-| 入口 | 华为机 free-pi 进程内插件，HTTP 8318 | 网关自己 ssh 起 `free-pi-cli`，stdin/stdout |
-| 流式 | 插件拿不到进程外增量，整段返回 | 逐行 JSON 事件，thinking/text 增量实时 |
-| 工具回调 | 插件按 `x-agentline-callback` 回网关 | 未接（只做纯问答/流式） |
-| 进程归属 | 华为机常驻 tmux | 网关按 session 管，session 结束释放 |
+```
+pi → new-api → meilan 8327 → 8328 freepi网关 ──HTTP/SSE──▶ 华为机 :8330 服务 ──stdin/stdout JSON──▶ free-pi-cli × N
+                                                                  │
+     客户端工具回环：服务里插件的代理工具 ──POST──▶ 8328 /tool-call?s=<session> ──▶ pi 在客户端执行
+```
+
+## 服务接口（`operators/freepi-rpc/service.mjs`）
+
+| 接口 | 说明 |
+|---|---|
+| `POST /prompt {session,id,prompt,history,gen,tools,system,callback,stream}` | SSE：`delta` / `thinking` / `done{text,reasoning,gen,error}`；`stream:false` 时回 JSON |
+| `POST /abort {session}` | 中断当前轮 |
+| `POST /close {session}` | 关 stdin 释放槽位 |
+| `GET /healthz` | `{ok,sessions,slots,uptime}` |
+| `GET /status` | 每个 session 的 busy/idle/pid |
+
+服务内部：每 session 一条 CLI；工具清单或 system 变了才重发 `/agentline-setup`；空闲 `idle_min` 到点关 stdin；
+槽位满（`max_sessions`）时**踢最久空闲的会话**再起新的；CLI 退出自动清理。
+
+## gen / history：进程换了上下文不断
+
+服务给每个 session 一个 `gen`（每次拉起新进程 +1）。网关每次都带上自己的 `gen` 和整段 `history`：
+`gen` 对不上说明服务那边换过进程 → 服务用 `history` 当 prompt，否则只用增量 `prompt`。这样网关不需要知道进程死活。
+
+## 部署
+
+```sh
+# 华为机
+/root/agentline-rpc/{service.mjs,service.config.json,start.sh,supervisor.sh}
+setsid nohup /root/agentline-rpc/supervisor.sh >> /tmp/agentline-rpc-sup.log 2>&1 < /dev/null &
+# 服务:8330;巡检 30s 一次,挂了自动拉起(项目铁律:不用 systemd)
+
+# meilan:网关配置指向服务
+gateway-ts/agentline.config.json → rpc[0].url = http://192.168.31.253:8330
+```
+
+## 配置（两处，都是文件，没有新环境变量）
+
+- 网关 `gateway-ts/agentline.config.json`：`rpc[] {models, url, callback, platform_tokens?}`
+- 华为机 `operators/freepi-rpc/service.config.json`：`{port, max_sessions, idle_min, cli, model, cwd, token}`
+- 插件 `operators/freepi-rpc/plugin/agentline.js`（部署到华为机 `~/.pi/extensions/agentline.js`）
+
+## 测试（不碰 free-pi、不花额度、不用 ssh）
+
+- `gateway-ts/test/plugin.test.ts`：假 pi 对象跑插件本体
+- `gateway-ts/test/rpc.test.ts`：假服务（SSE 打桩）验网关侧协议
+- `gateway-ts/test/rpc-e2e.test.ts`：**真服务 + 真网关 + `fake-cli.mjs`**（严格 pi RPC 协议），覆盖工具回环与槽位 LRU 踢人，约 0.6s
 
 ## 协议（stdout 每行一个 JSON，2026-12-25 华为机 0.6.39 实测）
 
@@ -37,9 +78,9 @@ pi 官方 RPC 协议（`pi-coding-agent/dist/modes/rpc/rpc-mode.js`），不是 
 
 ## 槽位与上下文
 
-- 每 session 一条 ssh + 一个 CLI = 一个 Freepi 会话槽位（账号上限 4）；`idle_min`（默认 10 分钟）到点关 stdin 让 CLI 优雅退出，槽位释放
-- 进程被回收/崩溃后，下一次 submit 自动补全**整段历史**（`[user]/[assistant]` 文本），上下文不断
-- 实测该 CLI 一轮结束后也可能自行退出，靠上面的补历史逻辑兜底（代价是一次 20-30s 冷启动）
+- 每 session 一个 CLI = 一个 Freepi 会话槽位（上游账号上限 4）；`max_sessions` 满了踢最久空闲会话，`idle_min`（默认 10 分钟）到点关 stdin 释放
+- 进程被回收/崩溃后，网关靠 `gen` 对不上改发整段 `history`，上下文不断（代价一次 20-30s 冷启动）
+- 服务不再需要 ssh：网关只认 `:8330`，华为机换 IP 只改 config
 
 ## 实测要点（meilan -> huawei-debian3）
 - 链路通：`RpcOperator` 在 meilan 上 ssh 起 CLI，prompt 约 20-30s 出字，`content` 正确回填

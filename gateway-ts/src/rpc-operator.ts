@@ -1,72 +1,57 @@
-import {spawn,ChildProcess} from 'node:child_process'; import crypto from 'node:crypto';
+import crypto from 'node:crypto';
 import {SessionStore} from './session.ts';
 import type {RpcRoute,Req,Resp} from './config.ts';
-/* RPC 线:每个 session 一条 ssh 常驻 free-pi-cli(FREEPI_RPC=1),无 tmux、无插件端口。
-   网关 <-> CLI:stdin 写 JSON 命令,stdout 读事件流。
-   客户端工具:每轮先发 `/agentline-setup {callback,tools}` 命令(pi 认斜杠命令,handled 不启动 turn),
-   插件把工具注册成代理工具,execute 回调网关 /tool-call -> 网关推 tool_calls 给 pi ->
-   pi 在自己机器执行 -> 结果回网关 -> 网关 resolve -> 插件返回给模型,模型继续同一轮。
-   主机/命令/callback 全在 agentline.config.json,代码里不留死地址。 */
+/* RPC 线(服务版):网关 -> HTTP/SSE -> 华为机 agentline-rpc 服务 -> free-pi-cli(FREEPI_RPC=1)。
+ * 进程池/槽位/空闲回收都在服务里;网关只负责:
+ *   - 按 session 增量算 prompt(新会话/服务换过进程时改发整段历史,gen 对不上就发 history)
+ *   - SSE 增量转 partial,agent_end 结果转 done
+ *   - 工具回调:服务里插件的代理工具 POST 网关 /tool-call?s=<session>,这里推 tool_calls 给 pi,
+ *     结果回程 resolve,模型在同一轮继续
+ * 地址/callback/额度全在 agentline.config.json,代码里不留死地址。 */
 type Slot={resolve:(s:string)=>void};
 export class RpcOperator{guard=false;cfg:RpcRoute;profile;
-procs=new Map<string,ChildProcess>();done=new Map<string,Resp>();batch:unknown[]=[];pending=new Map<string,Slot>();batchT=0;expected=0;
-pendingSid=new Map<string,string>();idle=new Map<string,NodeJS.Timeout>();sessions=new SessionStore();alias=new Map<string,string>();curRid=new Map<string,string>();setup=new Map<string,string>();
+done=new Map<string,Resp>();batch:unknown[]=[];pending=new Map<string,Slot>();pendingSid=new Map<string,string>();batchT=0;expected=0;
+sessions=new SessionStore();alias=new Map<string,string>();curRid=new Map<string,string>();gen=new Map<string,number>();
 textPartial=new Map<string,string>();reasoning=new Map<string,string>();
 constructor(cfg:RpcRoute){this.cfg=cfg;this.profile={platform_tokens:cfg.platform_tokens??12000,growth:true}}
 partial(rid:string){return this.textPartial.get(rid)||''}
 partialReasoning(rid:string){return this.reasoning.get(rid)||''}
 finalRid(rid:string){return this.alias.get(rid)||rid}
-/* ---------- 进程与 stdout ---------- */
-/* ssh 留空 = 本地起进程(集成测试/假 CLI 用,不需要免密 ssh) */
-spawnFor(){return this.cfg.ssh?spawn('ssh',[this.cfg.ssh,this.cfg.remote],{stdio:['pipe','pipe','pipe']}):spawn('bash',['-lc',this.cfg.remote],{stdio:['pipe','pipe','pipe']})}
-ensure(sid:string){const old=this.procs.get(sid);if(old&&old.exitCode===null&&!old.killed)return old;
-const p=this.spawnFor();this.procs.set(sid,p);this.setup.delete(sid);let buf='';
-p.stdout!.on('data',(d:Buffer)=>{buf+=d.toString();let i;while((i=buf.indexOf('\n'))>=0){const line=buf.slice(0,i);buf=buf.slice(i+1);this.handleLine(sid,line)}});
-const drop=()=>{if(this.procs.get(sid)===p){this.procs.delete(sid);this.setup.delete(sid)}};
-p.on('close',drop);p.on('error',drop);return p}
-write(sid:string,obj:unknown){this.ensure(sid).stdin!.write(JSON.stringify(obj)+'\n');this.touch(sid)}
-/* 空闲回收:CLI 每占一个 Freepi 会话槽位(账号上限 4),到点关 stdin 让 CLI 优雅退出释放槽位 */
-touch(sid:string){const min=this.cfg.idle_min??10;clearTimeout(this.idle.get(sid));if(!min||min<0)return;
-const t=setTimeout(()=>{const p=this.procs.get(sid);if(!p)return;try{p.stdin!.end()}catch{}this.procs.delete(sid);this.setup.delete(sid);this.idle.delete(sid)},min*60000);t.unref();this.idle.set(sid,t)}
-handleLine(sid:string,line:string){if(!line.trim())return;let ev:any;try{ev=JSON.parse(line)}catch{return}
-if(ev.type==='message_update'){const rid=this.curRid.get(sid);if(!rid)return;const e=ev.assistantMessageEvent;
-if(e?.type==='text_delta')this.textPartial.set(rid,(this.textPartial.get(rid)||'')+e.delta);
-if(e?.type==='thinking_delta')this.reasoning.set(rid,(this.reasoning.get(rid)||'')+e.delta)}
-else if(ev.type==='agent_end'||ev.type==='agent_settled'){const rid=this.curRid.get(sid);if(!rid)return;
-if(this.done.has(this.finalRid(rid)))return;/* agent_end 先到就算数,agent_settled 只在缺结果时兜底 */
-const f=this.final(ev.messages);const text=f.text||this.textPartial.get(rid)||'',reasoning=f.reasoning||this.reasoning.get(rid)||'';
-if(!text&&f.error){this.done.set(this.finalRid(rid),{content:'',error:{message:f.error,code:'freepi_error'}});this.touch(sid);return}
-this.done.set(this.finalRid(rid),{content:text,reasoning_content:(reasoning&&reasoning!==text)?reasoning:undefined});this.touch(sid)}}
-/* agent_end.messages 取最后一条 assistant:流式增量不保证有,这才是权威结果 */
-final(msgs:any[]){const m=[...(msgs||[])].reverse().find((x:any)=>x?.role==='assistant');const parts=Array.isArray(m?.content)?m.content:[];
-const join=(k:string)=>parts.filter((p:any)=>p?.type===k).map((p:any)=>p.text??p.thinking??'').join('');
-return{text:join('text'),reasoning:join('thinking')||join('reasoning'),error:m?.errorMessage?String(m.errorMessage):''}}
-/* ---------- 提交 ---------- */
+ownsSession(sid:string){return this.curRid.has(sid)}
+/* callback 带 ?s=<网关session>:插件回调 /tool-call 时靠它路由回本 session */
+cb(sid:string){const c=this.cfg.callback||'';return c?c+(c.includes('?')?'&':'?')+'s='+encodeURIComponent(sid):''}
+base(){return (this.cfg.url||'').replace(/\/$/,'')}
+headers(){return {'Content-Type':'application/json',...(process.env.AGENTLINE_TOKEN?{authorization:'Bearer '+process.env.AGENTLINE_TOKEN}:{})}}
 promptOf(msgs:any[]){const parts=(c:unknown)=>Array.isArray(c)?(c as any[]).map(x=>String(x?.text||'')).join('\n'):String(c||'');
 return msgs.map(m=>parts(m.content)).filter(Boolean).join('\n')}
+historyOf(msgs:any[]){return msgs.filter(m=>m.role==='user'||m.role==='assistant').map(m=>{const t=this.promptOf([m]);return t?`[${m.role}]\n`+t:''}).filter(Boolean).join('\n\n')}
+systemOf(msgs:any[]){const sys=msgs.find(m=>m.role==='system');return sys?this.promptOf([sys]):''}
+/* ---------- 提交 ---------- */
 submit(req:Req,sessionId?:string){const rid=crypto.randomUUID().replace(/-/g,'').slice(0,16);const msgs=req.messages||[];
-/* 工具结果回程:不新开 prompt,resolve 插件里等待的代理工具,模型在 CLI 里继续同一轮 */
+/* 工具结果回程:不新开 prompt,resolve 插件里等待的代理工具,模型在服务侧同一轮继续 */
 if(msgs.length&&msgs[msgs.length-1].role==='tool'){for(const m of msgs.filter(m=>m.role==='tool')){const id=(m as any).tool_call_id;const slot=id&&this.pending.get(id);
-if(slot){slot.resolve(String(m.content||''));this.pending.delete(id)}
+if(slot){slot.resolve(String(m.content||''));this.pending.delete(id);this.pendingSid.delete(id)}
 else for(const [k,v] of this.pending){if(!sessionId||!this.pendingSid.get(k)||this.pendingSid.get(k)===sessionId){v.resolve(String(m.content||''));this.pending.delete(k);this.pendingSid.delete(k);break}}}
 const pr=sessionId?this.curRid.get(sessionId):[...this.curRid.values()][0];if(pr)this.alias.set(pr,rid);this.curRid.set(sessionId||pr||rid,rid);return rid}
 const sid=sessionId?this.sessions.ensure(sessionId):this.sessions.resolve(msgs);
 const fresh=this.sessions.fresh(sid,msgs).filter(m=>m.role==='user'||m.role==='system');
-/* 新起的 CLI 没有历史:补全整段(user/assistant 文本),否则空闲回收后上下文断 */
-const isNew=!this.procs.has(sid);
-const history=msgs.filter(m=>m.role==='user'||m.role==='assistant').map(m=>{const t=this.promptOf([m]);return t?`[${m.role}]
-`+t:''}).filter(Boolean).join('\n\n');
-const prompt=isNew&&history?history:(fresh.length?this.promptOf(fresh):this.promptOf([msgs[msgs.length-1]]));
+const prompt=fresh.length?this.promptOf(fresh):this.promptOf([msgs[msgs.length-1]]);
 this.curRid.set(sid,rid);if(sessionId)this.curRid.set(sessionId,rid);this.textPartial.delete(rid);this.reasoning.delete(rid);
-this.sendSetup(sid,req.tools,this.systemOf(msgs));this.write(sid,{id:rid,type:'prompt',message:prompt});return rid}
-/* callback 带 ?s=<网关session>:插件回调 /tool-call 时靠它路由回本 session */
-cb(sid:string){const c=this.cfg.callback||'';return c?c+(c.includes('?')?'&':'?')+'s='+encodeURIComponent(sid):''}
-ownsSession(sid:string){return this.curRid.has(sid)}
-/* 工具清单/callback 变了才重发 setup 命令,省一次往返 */
-systemOf(msgs:any[]){const sys=msgs.find(m=>m.role==='system');return sys?this.promptOf([sys]):''}
-sendSetup(sid:string,tools:unknown,system=''){const key=crypto.createHash('md5').update(JSON.stringify({c:this.cb(sid),t:tools||[],s:system})).digest('hex');
-if(this.setup.get(sid)===key)return;
-this.write(sid,{id:'setup-'+sid,type:'prompt',message:'/agentline-setup '+JSON.stringify({callback:this.cb(sid),tools:tools||[],system})});this.setup.set(sid,key)/*ensure() 起新进程时会清 setup,故写完再记 */}
+const body={session:sid,id:rid,prompt,history:this.historyOf(msgs),gen:this.gen.get(sid)??-1,tools:req.tools||[],system:this.systemOf(msgs),callback:this.cb(sid),stream:true};
+this.run(sid,rid,body);return rid}
+/* SSE 消费:delta/thinking 累 partial,done 落结果 */
+async run(sid:string,rid:string,body:unknown){const fin=()=>this.finalRid(rid);
+try{const r=await fetch(this.base()+'/prompt',{method:'POST',headers:this.headers(),body:JSON.stringify(body)});
+if(!r.ok){const t=await r.text();this.done.set(fin(),{content:'',error:{message:`rpc_service_${r.status}: ${t.slice(0,300)}`,code:'freepi_error'}});return}
+const dec=new TextDecoder();let buf='';
+for await(const c of r.body as any){buf+=dec.decode(c,{stream:true});let i;
+while((i=buf.indexOf('\n\n'))>=0){const ev=buf.slice(0,i);buf=buf.slice(i+2);if(!ev.startsWith('data: '))continue;let j:any;try{j=JSON.parse(ev.slice(6))}catch{continue}
+if(j.gen!==undefined)this.gen.set(sid,Number(j.gen));
+if(j.type==='delta')this.textPartial.set(rid,(this.textPartial.get(rid)||'')+String(j.text||''));
+else if(j.type==='thinking')this.reasoning.set(rid,(this.reasoning.get(rid)||'')+String(j.text||''));
+else if(j.type==='done'){const text=String(j.text||this.textPartial.get(rid)||''),reasoning=String(j.reasoning||this.reasoning.get(rid)||'');
+this.done.set(fin(),j.error?{content:'',error:{message:String(j.error),code:'freepi_error'}}:{content:text,reasoning_content:(reasoning&&reasoning!==text)?reasoning:undefined})}}}}
+catch(e){this.done.set(fin(),{content:'',error:{message:'rpc_service: '+String((e as Error).message||e),code:'freepi_error'}})}}
 /* ---------- 工具回调(网关 /tool-call 调用) ---------- */
 toolCall(name:string,args:unknown,sessionID?:string){return new Promise<string>((resolve,reject)=>{
 const tc={id:'call_'+crypto.randomUUID().replace(/-/g,'').slice(0,12),type:'function',function:{name,arguments:JSON.stringify(args)}};
@@ -75,8 +60,8 @@ const t=setTimeout(()=>{this.pending.delete(tc.id);this.pendingSid.delete(tc.id)
 this.pending.set(tc.id,{resolve:(s:string)=>{clearTimeout(t);resolve(s)}})})}
 setExpected(n:number){this.expected=n}
 poll(rid:string){if(this.batch.length){const b=this.batch.splice(0);this.expected=0;return{content:'',tool_calls:b}}
-const fin=this.finalRid(rid);const v=this.done.get(fin);if(v){this.done.delete(fin);this.done.delete(rid);return v}return null}
-/* 收摊:关 stdin 让 CLI 优雅退出,清计时器 */
-close(){for(const t of this.idle.values())clearTimeout(t);this.idle.clear();for(const p of this.procs.values()){try{p.stdin!.end()}catch{}try{p.kill()}catch{}}this.procs.clear();this.setup.clear()}
+const fin=this.finalRid(rid);const v=this.done.get(fin)||this.done.get(rid);if(v){this.done.delete(fin);this.done.delete(rid);return v}return null}
 abort(rid:string){this.batch=[];const sid=[...this.curRid].find(([,r])=>r===rid||this.finalRid(r)===rid)?.[0];
-if(sid&&this.procs.has(sid))this.write(sid,{type:'abort'})}}
+if(sid)fetch(this.base()+'/abort',{method:'POST',headers:this.headers(),body:JSON.stringify({session:sid})}).catch(()=>{})}
+/* 收摊:让服务释放该 session 的 CLI 槽位 */
+close(){for(const sid of this.curRid.keys())fetch(this.base()+'/close',{method:'POST',headers:this.headers(),body:JSON.stringify({session:sid})}).catch(()=>{})}}
