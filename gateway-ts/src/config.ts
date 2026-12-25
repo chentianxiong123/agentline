@@ -1,4 +1,4 @@
-import os from 'node:os'; import path from 'node:path';
+import os from 'node:os'; import path from 'node:path'; import fs from 'node:fs'; import {fileURLToPath} from 'node:url';
 export const HOME=process.env.AGENTLINE_HOME||path.join(os.homedir(),'workspace/agentline');
 export const QUEUE=process.env.AGENTLINE_QUEUE||path.join(HOME,'queue');
 export const TOKEN=process.env.AGENTLINE_TOKEN||'';
@@ -11,6 +11,11 @@ export const SEENF=path.join(HOME,'seen.json');
 export const GROWTHF=path.join(HOME,'operator_growth.json');
 export const GROWTH_CAP=+(process.env.AGENTLINE_GROWTH_CAP||660000);
 export const IMGDIR=path.join(HOME,'images');
+// 一切皆配置:代码同级 agentline.config.json,不新增环境变量。
+export const CONFIGF=path.join(path.dirname(fileURLToPath(import.meta.url)),'..','agentline.config.json');
+export type RpcRoute={models:string[];ssh:string;remote:string;platform_tokens?:number};
+export type Config={rpc:RpcRoute[]};
+export function loadConfig(f=CONFIGF):Config{try{const j=JSON.parse(fs.readFileSync(f,'utf8'));return{rpc:Array.isArray(j.rpc)?j.rpc:[]}}catch{return{rpc:[]}}}
 export type Msg={role:string;content?:unknown;[k:string]:unknown};
 export type Req={model?:string;messages?:Msg[];tools?:unknown[];stream?:boolean;stream_options?:{include_usage?:boolean};[k:string]:unknown};
 export type Resp={content?:string;tool_calls?:unknown[];reasoning_content?:string;rounds?:number;usage?:unknown;error?:{message:string;code:string}};

@@ -1,0 +1,10 @@
+{
+  "_readme": "网关配置。rpc 数组每项 {models:[...], ssh:'主机别名', remote:'远端命令', platform_tokens?:n};models 后写即取代同名 HTTP 桥路由。留空数组=不动现网 freepi 桥。改完重启网关生效。",
+  "rpc": [],
+  "_example_rpc": {
+    "models": ["agentline/freepi-rpc", "freepi", "agentline/deepseek-v4.1-flash-1214", "agentline/deepseek-v4-flash"],
+    "ssh": "huawei-debian3",
+    "remote": "cd /root; FREEPI_NO_BRIDGE=1 FREEPI_RPC=1 FREEPI_NO_LOOP_GUARD=1 exec free-pi-cli --model ling-3.1-flash",
+    "platform_tokens": 12000
+  }
+}

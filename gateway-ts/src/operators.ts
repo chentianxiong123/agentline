@@ -71,11 +71,12 @@ return rid}
 poll(rid:string){if(this.aborted.has(rid))return{content:'',error:{message:'aborted by user',code:'aborted'}};const sid=this.ridSid.get(rid);const e=sid?this.batches.get(sid):undefined;if(e&&e.batch.length){const b=e.batch.splice(0);return{content:'',tool_calls:b}}if(this.batch.length){const b=this.batch.splice(0);this.expected=0;return{content:'',tool_calls:b}}const v=this.done.get(rid);if(v)this.done.delete(rid);return v||null}
 toolCall(name:string,args:unknown,sessionID?:string){let sid='';for(const[k,v]of this.ses)if(v===sessionID)sid=k;if(sid&&!this.activeBySid.has(sid))return Promise.resolve('aborted by user');return new Promise<string>((resolve,reject)=>{const tc={id:'call_'+crypto.randomUUID().replace(/-/g,'').slice(0,12),type:'function',function:{name,arguments:JSON.stringify(args)}};const done=(s:string)=>{clearTimeout(t);resolve(s)};const t=setTimeout(()=>{this.pending.delete(tc.id);const e=sid?this.batches.get(sid):undefined;if(e)e.batch=e.batch.filter((x:any)=>x.id!==tc.id);this.batch=this.batch.filter((x:any)=>x.id!==tc.id);reject(new Error('tool_call_timeout: '+name))},300000);t.unref();if(sid){let e=this.batches.get(sid);if(!e){e={batch:[],batchT:0};this.batches.set(sid,e)}if(!e.batch.length)e.batchT=Date.now();e.batch.push(tc)}else{if(!this.batch.length)this.batchT=Date.now();this.batch.push(tc)}this.pending.set(tc.id,{resolve:done,sid})})}
 setExpected(n:number){this.expected=n}}
-import {RpcOperator} from './rpc-operator.ts';
+import {loadConfig,type Config} from './config.ts'; import {RpcOperator} from './rpc-operator.ts';
 export const ROUTES=new Map<string,Operator>();
 ROUTES.set(process.env.AGENTLINE_MODEL||'agentline-1',new QueueOperator());
 if(process.env.AGENTLINE_FREEPI_URL){const op=new BridgeOperator(process.env.AGENTLINE_FREEPI_URL);ROUTES.set(process.env.AGENTLINE_FREEPI_MODEL||'freepi',op);ROUTES.set('agentline/deepseek-v4.1-flash-1214',op);ROUTES.set('agentline/deepseek-v4-flash',op)}
 if(process.env.AGENTLINE_DEVECO_URL){const op=new DevecoOperator(process.env.AGENTLINE_DEVECO_URL);ROUTES.set(process.env.AGENTLINE_DEVECO_MODEL||'agentline/deveco',op);ROUTES.set('agentline/DeepSeek-V4.1-Flash-1017',op)}
-/* RPC 线优先：置 AGENTLINE_FREEPI_RPC 后，同一批 freepi 模型名改走 ssh+free-pi-cli JSON-RPC，取代 HTTP 桥(BridgeOperator)那条路 */
-if(process.env.AGENTLINE_FREEPI_RPC){const op=new RpcOperator() as Operator;for(const m of ['agentline/freepi-rpc',process.env.AGENTLINE_FREEPI_MODEL||'freepi','agentline/deepseek-v4.1-flash-1214','agentline/deepseek-v4-flash'])ROUTES.set(m,op)}
+/* 配置里的 rpc 路由后写,同名即取代 HTTP 桥(BridgeOperator)那条链路 */
+export function applyRpcRoutes(m:Map<string,Operator>,cfg:Config){for(const r of cfg.rpc){const op=new RpcOperator(r) as Operator;for(const md of r.models)m.set(md,op)}}
 export function route(model?:string){return (model&&ROUTES.get(model))||ROUTES.values().next().value as Operator}
+applyRpcRoutes(ROUTES,loadConfig());
