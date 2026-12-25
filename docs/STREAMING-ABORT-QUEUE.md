@@ -5,7 +5,7 @@
 - freepi: message_update 增量、steer/followUp
 
 ## 已补
-- 思考流 SSE 推送（deveco /event 订阅、freepi thinking_delta 推 /reasoning-partial），不再轮询
+- 思考流 SSE 推送（deveco /event 订阅、freepi 服务把 thinking_delta 转成 SSE thinking 事件），不再轮询
 - 空 content chunk 心跳防 pi 300 秒超时
 - 工具全局批次刷出（sid 对不上时工具不挂）
 

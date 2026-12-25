@@ -6,7 +6,7 @@
 - gateway-ts/src/server.ts:统一网关(客户端 8327 剥增量分发 / muse 8317 队列 / freepi 8328 / deveco 8329,按环境变量区分角色)
 - gateway-ts/src/wait-req.ts:接线员按 session 无限阻塞+增量去重
 - gateway-ts/src/agent-answer.ts:answer/toolcalls 写回与客户端工具回调
-- operators/:muse-queue、freepi-bridge、deveco-bridge 三个适配层
+- operators/:muse-queue、freepi-rpc、deveco-bridge 三个适配层
 
 ## 操作
 - 代码先改测绿(npm --prefix gateway-ts test,串行)再部署,部署后 curl 各 /healthz 验证

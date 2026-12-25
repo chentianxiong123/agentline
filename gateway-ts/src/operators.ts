@@ -14,33 +14,6 @@ return new Promise((resolve,reject)=>{const u=new URL(url);const lib=u.protocol=
 const req=lib.request(u,{method:'POST',headers:{...headers,'Content-Length':Buffer.byteLength(body)},timeout:0},res=>{const cs:Buffer[]=[];res.on('data',c=>cs.push(c));res.on('end',()=>{const text=Buffer.concat(cs).toString();resolve({ok:(res.statusCode||0)>=200&&(res.statusCode||0)<300,status:res.statusCode||0,text:async()=>text,json:async()=>JSON.parse(text)})})});
 req.on('error',reject);req.end(body)})}
 
-export class BridgeOperator implements Operator{guard=false;
-profile={platform_tokens:12000,growth:true};
-url:string;done=new Map<string,Resp>();sessions=new SessionStore();batch:unknown[]=[];waiters:Slot[]=[];pending=new Map<string,Slot>();alias=new Map<string,string>();pendingRid='';pendingRidBySid=new Map<string,string>();batchT=0;expected=0;reasoning=new Map<string,string>();
-constructor(url:string){this.url=url.replace(/\/$/,'')}
-partialReasoning(rid:string){return this.reasoning.get(rid)||''}
-pushReasoning(delta:string){if(this.pendingRid&&delta)this.reasoning.set(this.pendingRid,(this.reasoning.get(this.pendingRid)||'')+delta)}
-textPartial=new Map<string,string>();partial(rid:string){return this.textPartial.get(rid)||''}pushText(delta:string){if(this.pendingRid&&delta)this.textPartial.set(this.pendingRid,(this.textPartial.get(this.pendingRid)||'')+delta)}abort(){this.batch=[]}
-submit(req:Req,sessionId?:string){const rid=crypto.randomUUID().replace(/-/g,'').slice(0,16);const msgs=req.messages||[];
-if(msgs.length&&msgs[msgs.length-1].role==='tool'){
-for(const m of msgs.filter(m=>m.role==='tool')){const id=(m as any).tool_call_id;const slot=id&&this.pending.get(id);if(slot){slot.resolve(String(m.content||''));this.pending.delete(id)}else{for(const [k,v] of this.pending){if(!v.sid||!sessionId||v.sid===sessionId){v.resolve(String(m.content||''));this.pending.delete(k);break}}}} const pr=sessionId?this.pendingRidBySid.get(sessionId):this.pendingRid; if(pr)this.alias.set(pr,rid); return rid}
-const sid=sessionId?this.sessions.ensure(sessionId):this.sessions.resolve(msgs); const fresh=this.sessions.fresh(sid,msgs).filter(m=>m.role==='user'||m.role==='system').map(m=>Array.isArray(m.content)?(m.content as any[]).map((x:any)=>String(x?.text||'')).join('\n'):String(m.content||''));
-const last=msgs[msgs.length-1]?.content; const prompt=fresh.length?fresh.join('\n'):(Array.isArray(last)?last.map((x:any)=>String(x?.text||'')).join('\n'):String(last||''));
-this.pendingRid=rid;this.pendingRidBySid.set(sessionId||sid,rid);this.pendingRidBySid.set(sid,rid); longFetch(this.url+'/prompt',{'Content-Type':'application/json','x-agentline-callback':process.env.AGENTLINE_CALLBACK_URL||''},JSON.stringify({prompt,tools:req.tools,sessionId:sid}))
-.then(async r=>{if(!r.ok)throw new Error('bridge_http_'+r.status+': '+(await r.text()));return r.json()}).then((j:Record<string,unknown>)=>{
-const resp:Resp={content:String(j.text||'')};/* usage全假固定节奏,真usage不透传,见docs/USAGE.md */
-if(j.thinking)resp.reasoning_content=String(j.thinking);
-if(!resp.content&&!resp.reasoning_content)resp.error={message:'empty reply from bridge agent',code:'empty_reply'};this.done.set(this.alias.get(rid)||rid,resp)}).catch(e=>{console.error('bridge error',e);this.done.set(this.alias.get(rid)||rid,{content:'',error:{message:String(e),code:'bridge_error'}})});
-return rid}
-poll(rid:string){if(this.batch.length&&(this.expected>0&&this.batch.length>=this.expected||true)){
-const b=this.batch.splice(0);this.expected=0;return{content:'',tool_calls:b}}
-const v=this.done.get(rid); if(v){this.done.delete(rid);return v} const e=this.done.entries().next(); if(!e.done&&rid==='x'){this.done.delete(e.value[0]);return e.value[1]} return null}
-toolCall(name:string,args:unknown,sessionID?:string){return new Promise<string>((resolve,reject)=>{
-const tc={id:'call_'+crypto.randomUUID().replace(/-/g,'').slice(0,12),type:'function',function:{name,arguments:JSON.stringify(args)}};
-if(!this.batch.length)this.batchT=Date.now(); this.batch.push(tc); this.waiters.push({resolve}); this.pending.set(tc.id,{resolve,sid:sessionID||''});
-const t=setTimeout(()=>reject(new Error('tool_call_timeout: '+name)),300000);t.unref()})}
-setExpected(n:number){this.expected=n}}
-
 export class DevecoOperator implements Operator{guard=false;
 profile={platform_tokens:21000,growth:true};
 url:string;done=new Map<string,Resp>();sessions=new SessionStore();ses=loadSes();batch:unknown[]=[];waiters:Slot[]=[];pending=new Map<string,Slot>();alias=new Map<string,string>();pendingRid='';pendingRidBySid=new Map<string,string>();batchT=0;expected=0;sentSys=loadSent();batches=new Map<string,{batch:unknown[],batchT:number}>();ridSid=new Map<string,string>();reasoning=new Map<string,string>();textPartial=new Map<string,string>();rParts=new Map<string,Map<string,string>>();tParts=new Map<string,Map<string,string>>();msgRole=new Map<string,string>();partType=new Map<string,string>();aborted=new Set<string>();activeBySid=new Map<string,string>();abortWait=new Map<string,Promise<unknown>>();subCtl=new Map<string,AbortController>();partial(rid:string){return this.textPartial.get(rid)||''}partialReasoning(rid:string){return this.reasoning.get(rid)||''}setPart(kind:string,rid:string,pid:string,val:string,append:boolean){const store=kind==='reasoning'?this.rParts:this.tParts;let m=store.get(rid);if(!m){m=new Map();store.set(rid,m)}m.set(pid,append?(m.get(pid)||'')+val:val);const joined=[...m.values()].join('');if(kind==='reasoning')this.reasoning.set(rid,joined);else this.textPartial.set(rid,joined)}ownsSession(sessionID?:string){return !!sessionID&&[...this.ses.values()].includes(sessionID)}finalRid(rid:string){let cur=rid;while(this.alias.has(cur))cur=this.alias.get(cur)!;return cur}stopSubscribe(ses?:string){if(!ses)return;const c=this.subCtl.get(ses);if(c){c.abort();this.subCtl.delete(ses)}this.subscribed.delete(ses)}
@@ -77,10 +50,9 @@ export const ROUTES=new Map<string,Operator>();
 /* 按当前环境 + 配置重建路由;测试用 resetRoutes({rpc:[]}) 隔离部署配置 */
 export function resetRoutes(cfg:Config=loadConfig()){ROUTES.clear();
 ROUTES.set(process.env.AGENTLINE_MODEL||'agentline-1',new QueueOperator());
-if(process.env.AGENTLINE_FREEPI_URL){const op=new BridgeOperator(process.env.AGENTLINE_FREEPI_URL);ROUTES.set(process.env.AGENTLINE_FREEPI_MODEL||'freepi',op);ROUTES.set('agentline/deepseek-v4.1-flash-1214',op);ROUTES.set('agentline/deepseek-v4-flash',op)}
 if(process.env.AGENTLINE_DEVECO_URL){const op=new DevecoOperator(process.env.AGENTLINE_DEVECO_URL);ROUTES.set(process.env.AGENTLINE_DEVECO_MODEL||'agentline/deveco',op);ROUTES.set('agentline/DeepSeek-V4.1-Flash-1017',op)}
 applyRpcRoutes(ROUTES,cfg);return ROUTES}
-/* 配置里的 rpc 路由后写,同名即取代 HTTP 桥(BridgeOperator)那条链路 */
+/* 配置里的 rpc 路由注册到 ROUTES;同名后写即覆盖 */
 export function applyRpcRoutes(m:Map<string,Operator>,cfg:Config){for(const r of cfg.rpc){const op=new RpcOperator(r) as Operator;for(const md of r.models)m.set(md,op)}}
 export function route(model?:string){return (model&&ROUTES.get(model))||ROUTES.values().next().value as Operator}
 resetRoutes();

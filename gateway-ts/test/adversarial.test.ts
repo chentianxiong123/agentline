@@ -1,6 +1,6 @@
 import test from 'node:test'; import assert from 'node:assert'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import http from 'node:http';
 process.env.AGENTLINE_HOME=fs.mkdtempSync(path.join(os.tmpdir(),'al-'));
-const {DevecoOperator,BridgeOperator,resetRoutes}=await import('../src/operators.ts');resetRoutes({rpc:[]});
+const {DevecoOperator,RpcOperator,resetRoutes}=await import('../src/operators.ts');resetRoutes({rpc:[]});
 const sleep=(ms:number)=>new Promise(r=>setTimeout(r,ms));
 async function mockDeveco(){let n=0;const s=http.createServer(async(req,res)=>{let b='';for await(const c of req)b+=c;
 res.setHeader('Content-Type','application/json');
@@ -19,7 +19,8 @@ assert.equal(b2.tool_calls.length,1);assert.match(b2.tool_calls[0].function.argu
 op.submit({messages:[{role:'tool',tool_call_id:b1.tool_calls[0].id,content:'ra'}]});
 op.submit({messages:[{role:'tool',tool_call_id:b2.tool_calls[0].id,content:'rb'}]});
 assert.equal(await p1,'ra');assert.equal(await p2,'rb');m.close()});
-test('严酷:工具结果乱序不串',async()=>{const op=new BridgeOperator('http://127.0.0.1:1');op.setExpected(3);
+test('严酷:工具结果乱序不串',async()=>{(globalThis as any).fetch=async()=>({ok:true,status:200,json:async()=>({ok:true})});
+const op:any=new RpcOperator({models:['freepi'],url:'http://svc',callback:'http://gw/tool-call'});op.setExpected(3);
 const ps=[op.toolCall('bash',{command:'1'}),op.toolCall('bash',{command:'2'}),op.toolCall('bash',{command:'3'})];
 const batch=op.poll('x') as any;const ids=batch.tool_calls.map((t:any)=>t.id);
 op.submit({messages:ids.slice().reverse().map((id:string,i:number)=>({role:'tool',tool_call_id:id,content:'r'+(3-i)}))} as any);
