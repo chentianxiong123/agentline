@@ -12,7 +12,7 @@ pi → new-api → meilan 8327 → 8328 freepi网关 ──HTTP/SSE──▶ 华
 
 | 接口 | 说明 |
 |---|---|
-| `POST /prompt {session,id,prompt,history,gen,tools,system,callback,stream}` | SSE：`delta` / `thinking` / `done{text,reasoning,gen,error}`；`stream:false` 时回 JSON |
+| `POST /prompt {session,id,prompt,history,gen,tools,system,callback,images,stream}` | SSE：`delta` / `thinking` / `done{text,reasoning,gen,error}`；`stream:false` 时回 JSON |
 | `POST /abort {session}` | 中断当前轮 |
 | `POST /close {session}` | 关 stdin 释放槽位 |
 | `GET /healthz` | `{ok,sessions,slots,uptime}` |
@@ -48,7 +48,13 @@ gateway-ts/agentline.config.json → rpc[0].url = http://192.168.31.253:8330
 
 - `gateway-ts/test/plugin.test.ts`：假 pi 对象跑插件本体
 - `gateway-ts/test/rpc.test.ts`：假服务（SSE 打桩）验网关侧协议
-- `gateway-ts/test/rpc-e2e.test.ts`：**真服务 + 真网关 + `fake-cli.mjs`**（严格 pi RPC 协议），覆盖工具回环与槽位 LRU 踢人，约 0.6s
+- `gateway-ts/test/rpc-e2e.test.ts`：**真服务 + 真网关 + `fake-cli.mjs`**（严格 pi RPC 协议），覆盖工具回环、槽位 LRU 踢人、图片 inline、`/status`、`stream:false`
+- `gateway-ts/test/rpc-chain.test.ts`：**整链**（客户端网关 → freepi 网关 → 服务 → 假 CLI），覆盖按 model 分发/工具回环/未知模型 400
+
+## 图片
+
+`data:` 图片在 RPC 线走 inline：网关不解码落盘，直接把 `{type:'image',data,mimeType}` 放进 `/prompt`，
+服务写进 CLI 的 `prompt.images`（pi 官方 RPC 字段），模型直接看图。队列/桥线仍走“落盘 + 路径标记”。
 
 ## 协议（stdout 每行一个 JSON，2026-12-25 华为机 0.6.39 实测）
 

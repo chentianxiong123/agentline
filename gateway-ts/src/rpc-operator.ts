@@ -37,7 +37,7 @@ const sid=sessionId?this.sessions.ensure(sessionId):this.sessions.resolve(msgs);
 const fresh=this.sessions.fresh(sid,msgs).filter(m=>m.role==='user'||m.role==='system');
 const prompt=fresh.length?this.promptOf(fresh):this.promptOf([msgs[msgs.length-1]]);
 this.curRid.set(sid,rid);if(sessionId)this.curRid.set(sessionId,rid);this.textPartial.delete(rid);this.reasoning.delete(rid);
-const body={session:sid,id:rid,prompt,history:this.historyOf(msgs),gen:this.gen.get(sid)??-1,tools:req.tools||[],system:this.systemOf(msgs),callback:this.cb(sid),stream:true};
+const body={session:sid,id:rid,prompt,history:this.historyOf(msgs),gen:this.gen.get(sid)??-1,tools:req.tools||[],system:this.systemOf(msgs),callback:this.cb(sid),images:req.images||[],stream:true};
 this.run(sid,rid,body);return rid}
 /* SSE 消费:delta/thinking 累 partial,done 落结果 */
 async run(sid:string,rid:string,body:unknown){const fin=()=>this.finalRid(rid);

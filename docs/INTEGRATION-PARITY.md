@@ -31,9 +31,15 @@
 - 错误码族与日志事件：`*_error` + `resp-error`
 - 全假用量节奏：三线一致
 
-## 还没对齐（共同缺口，不是某条线独有）
+## 图片（2026-12-26：RPC 线已通，另两条仍是缺的）
 
-1. **图片**：RPC prompt 协议支持 `images`，但网关只发文本；TUI 桥/deveco 也没通 —— 三边都缺
+`data:` 图片在 RPC 线走 inline：网关不解码落盘，直接把 `{type:'image',data,mimeType}` 塞进服务请求 →
+服务转给 CLI 的 `prompt.images`（pi 官方 RPC 字段）。老 TUI 桥/deveco 线仍只能落盘留路径（operator 与
+agent 不在同一台机时读不到）。测试见 `test/rpc-e2e.test.ts`「图片」用例。
+
+## 还没对齐（剩余）
+
+1. **图片（TUI 桥 / deveco）**：两条老线仍只有路径标记，没通
 2. **并行多 tool_calls**：协议与批处理已支持，缺单测覆盖
 3. **槽位**：只有 freepi 线有上游 4 槽上限（deveco/muse 无此限制）；堵住后只能等 30 分钟或临时开 TUI 执行 `/close-other-session`
 4. **取消后的槽位释放**：abort 只中断本轮，进程留着（设计如此，靠 `idle_min`）
@@ -44,4 +50,6 @@
 - `gateway-ts/test/rpc-e2e.test.ts`：**真网关** + `operators/freepi-rpc/fake-cli.mjs`（严格按 pi RPC 协议说话），覆盖
   setup 注入 → prompt → `/tool-call?s=` → tool_calls 下发 → 结果回程 → 同轮收尾
 - 配置里 `ssh: ""` 即本地起进程（不用 ssh、不用 free-pi），集成测试就是这么跑的
-- 想用真模型自测：把 `remote` 指向一个会说话的脚本，或让 fake-cli 调 new-api 的 `agnes/agnes-3.0-flash`（用自己的额度，不占 Freepi 槽位）
+- `gateway-ts/test/rpc-chain.test.ts`：**整链**（客户端网关 8327 形态 → freepi 网关 8328 形态 → 服务 → 假 CLI），
+  覆盖按 model 分发、工具回环、未知模型 400、`/v1/models` 列路由名
+- 想用真模型自测：让 fake-cli 调 new-api 的 `agnes/agnes-3.0-flash`（自己的额度，不占 Freepi 槽位）

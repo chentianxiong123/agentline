@@ -6,7 +6,7 @@
 let callback = '', buf = '';
 const out = (o) => process.stdout.write(JSON.stringify(o) + '\n');
 const text = (d) => out({ type: 'message_update', assistantMessageEvent: { type: 'text_delta', delta: d } });
-async function run(id, message) {
+async function run(id, message, images) {
   out({ type: 'response', id, command: 'prompt', success: true, data: { disposition: 'started' } });
   out({ type: 'agent_start' }); out({ type: 'turn_start' }); out({ type: 'message_start' });
   const m = message.match(/TOOLCALL:([a-zA-Z_]+):(\{.*?\})/);
@@ -19,7 +19,7 @@ async function run(id, message) {
       result = String((await r.json()).result ?? '');
     } catch (e) { result = 'ERR:' + e.message; }
     reply = '工具返回=' + result;
-  } else reply = 'ECHO:' + message;
+  } else reply = 'ECHO:' + message + (images?.length ? '|IMG' + images.length : '');
   text(reply);
   out({ type: 'message_end' });
   out({ type: 'agent_end', messages: [{ role: 'assistant', content: [{ type: 'text', text: reply }] }] });
@@ -34,7 +34,7 @@ process.stdin.on('data', (d) => {
     if (ev.type === 'prompt' && String(ev.message).startsWith('/agentline-setup ')) {
       try { callback = JSON.parse(String(ev.message).slice('/agentline-setup '.length)).callback || callback; } catch {}
       out({ type: 'response', id: ev.id, command: 'prompt', success: true, data: { disposition: 'handled' } });
-    } else if (ev.type === 'prompt') run(ev.id, String(ev.message));
+    } else if (ev.type === 'prompt') run(ev.id, String(ev.message), ev.images);
     else if (ev.type === 'abort') out({ type: 'agent_end', messages: [{ role: 'assistant', content: [], errorMessage: 'aborted' }] });
   }
 });

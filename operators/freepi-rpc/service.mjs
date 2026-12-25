@@ -126,7 +126,8 @@ async function handle(req, res) {
   }
   /* gen 对不上(服务这边换过进程)=> 网关这次给的 history 才是完整上下文 */
   const useHistory = Number(b.gen ?? -1) !== s.gen && typeof b.history === 'string' && b.history;
-  write(s, { id: String(b.id || sid), type: 'prompt', message: String(useHistory ? b.history : (b.prompt || '')) });
+  const images = Array.isArray(b.images) ? b.images : [];
+  write(s, { id: String(b.id || sid), type: 'prompt', message: String(useHistory ? b.history : (b.prompt || '')), ...(images.length ? { images } : {}) });
 }
 
 createServer((req, res) => { handle(req, res).catch(e => { log('handler-error', e.message); try { json(res, 500, { error: String(e) }); } catch {} }); })

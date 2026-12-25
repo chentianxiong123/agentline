@@ -72,6 +72,7 @@ poll(rid:string){if(this.aborted.has(rid))return{content:'',error:{message:'abor
 toolCall(name:string,args:unknown,sessionID?:string){let sid='';for(const[k,v]of this.ses)if(v===sessionID)sid=k;if(sid&&!this.activeBySid.has(sid))return Promise.resolve('aborted by user');return new Promise<string>((resolve,reject)=>{const tc={id:'call_'+crypto.randomUUID().replace(/-/g,'').slice(0,12),type:'function',function:{name,arguments:JSON.stringify(args)}};const done=(s:string)=>{clearTimeout(t);resolve(s)};const t=setTimeout(()=>{this.pending.delete(tc.id);const e=sid?this.batches.get(sid):undefined;if(e)e.batch=e.batch.filter((x:any)=>x.id!==tc.id);this.batch=this.batch.filter((x:any)=>x.id!==tc.id);reject(new Error('tool_call_timeout: '+name))},300000);t.unref();if(sid){let e=this.batches.get(sid);if(!e){e={batch:[],batchT:0};this.batches.set(sid,e)}if(!e.batch.length)e.batchT=Date.now();e.batch.push(tc)}else{if(!this.batch.length)this.batchT=Date.now();this.batch.push(tc)}this.pending.set(tc.id,{resolve:done,sid})})}
 setExpected(n:number){this.expected=n}}
 import {loadConfig,type Config} from './config.ts'; import {RpcOperator} from './rpc-operator.ts';
+export {RpcOperator};
 export const ROUTES=new Map<string,Operator>();
 /* 按当前环境 + 配置重建路由;测试用 resetRoutes({rpc:[]}) 隔离部署配置 */
 export function resetRoutes(cfg:Config=loadConfig()){ROUTES.clear();

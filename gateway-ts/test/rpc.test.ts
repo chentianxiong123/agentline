@@ -57,3 +57,9 @@ test('配置缺失/坏文件回退空,仓库配置带 url 和 callback',()=>{con
 assert.deepEqual(loadConfig(path.join(d,'nope.json')).rpc,[]);
 const c=loadConfig(CONFIGF);for(const r of c.rpc){assert.ok(r.url,'rpc 路由必须有服务 url');assert.ok(r.callback,'rpc 路由必须带 callback')}});
 test.after(()=>{ (route('freepi') as any)?.close?.(); });
+
+test('images 透传给服务(不再留网关本机文件路径)',async()=>{const calls=stubService([{type:'done',text:'ok',gen:1}]);
+const{op,rid}=mk();await wait();calls.length=0;
+const img={type:'image' as const,data:'AAA',mimeType:'image/png'};
+op.submit({messages:[{role:'user',content:'看图'}],images:[img]} as any,'s2');await wait();
+const c=calls.find(x=>x.url.endsWith('/prompt'));assert.deepEqual(c.body.images,[img])});

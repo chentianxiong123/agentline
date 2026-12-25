@@ -11,7 +11,7 @@ return JSON.parse(Buffer.concat(cs).toString()||'{}')}
 export function createServer(){return http.createServer(async(req,res)=>{try{await handle(req,res)}catch(e){console.error('server error',e);if(!res.headersSent)json(res,500,{error:{message:String(e),code:'internal_error'}});else res.end()}})}
 async function handle(req:http.IncomingMessage,res:http.ServerResponse){const p=((req.url||'').split('?')[0]).replace(/\/$/,'')||'/';
 if(req.method==='GET'&&(p==='/v1/models'||p==='/models')){if(!auth(req))return json(res,401,{error:{message:'unauthorized'}});
-return json(res,200,{object:'list',data:[...operators.ROUTES.keys()].map(id=>({id,object:'model',owned_by:'agentline'}))})}
+return json(res,200,{object:'list',data:[...((routes.size?[...routes.keys()]:[...operators.ROUTES.keys()]))].map(id=>({id,object:'model',owned_by:'agentline'}))})}
 if(req.method==='GET'&&p==='/healthz')return json(res,200,{ok:true,sha:process.env.AGENTLINE_SHA||'unknown',uptime:Math.round(process.uptime())});
 if(req.method==='POST'&&p==='/tool-call'){/* LAN bridge callback: freepi bridge sends no token, deveco sends token; chat endpoint stays authed */const b=await body(req);
 const ops=[...new Set(operators.ROUTES.values())];const qs=(req.url.split('?')[1]||'');const qsid=new URLSearchParams(qs).get('s')||String(b.sessionID||'');/* RPC 线 callback 带 ?s=<网关session>,按它精确路由 */const op=(qsid?ops.find(o=>typeof (o as any).ownsSession==='function'&&(o as any).ownsSession(qsid)):undefined)||ops.find(o=>o instanceof operators.BridgeOperator)||ops.find(o=>o.toolCall);if(op?.toolCall){const r=await op.toolCall(String(b.name),b.arguments||{},b.sessionID);return json(res,200,{result:r})}
@@ -30,7 +30,7 @@ if(!headerSid)return json(res,400,{error:{message:'missing x-session-id header (
 if(false)log('session-id-missing',{fallback:'fingerprint',sid,note:'only pi sessionAffinityFormat=openrouter sends x-session-id'});
 mother.ensure(sid);const f=localSessions.fresh(sid,ms);log("local-inc",{sid,source:headerSid?'x-session-id':'fingerprint',total:ms.length,fresh:f.length});
 const resp=await fetch(upstream+"/v1/chat/completions",{method:"POST",headers:{"Content-Type":"application/json","x-session-id":sid,authorization:req.headers.authorization||""},body:JSON.stringify({...r,messages:(()=>{const out=f.length?[...f]:ms.slice(-1);const sys=ms.find(m=>m.role==='system');if(sys&&/deepseek-v4|freepi/i.test(String(r.model||''))&&!out.includes(sys))out.unshift(sys);return out})()})});res.writeHead(resp.status,{"Content-Type":resp.headers.get("content-type")||"application/json"});if(resp.body){for await(const c of resp.body)res.write(c);}return res.end();}
-extractImages(r);const op=operators.route(r.model);
+const op=operators.route(r.model);extractImages(r,{inline:op instanceof operators.RpcOperator});
 if(op.guard&&!guardCheck(r.messages||[]))return json(res,409,{error:{message:'cache miss: unknown session rejected',type:'cache_miss',code:'session_not_cached'}});
 const rid=op.submit(r,headerSid); const t0=Date.now();res.on('close',()=>{if(!res.writableEnded)(op as any).abort?.(rid)});
 log('req',{id:rid,model:r.model,sid:headerSid||'default',source:headerSid?'x-session-id':'none',msgs:(r.messages||[]).length,stream:!!r.stream,bytes:JSON.stringify(r).length});
