@@ -1,6 +1,6 @@
 import test from 'node:test'; import assert from 'node:assert'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
 process.env.AGENTLINE_HOME=fs.mkdtempSync(path.join(os.tmpdir(),'al-'));
-const SVC='http://svc:8330';
+const SVC='http://svc:9402';
 /* 假 RPC 服务:prompt 里带 USETOOL 时先回调网关 /tool-call(模拟插件),拿到结果再 done */
 const realFetch=globalThis.fetch;
 let base='';

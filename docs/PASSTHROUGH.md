@@ -5,10 +5,10 @@
 
 ## 请求方向：pi → 远端 agent
 
-| pi 发来的 | 8327 客户端网关 | muse 队列线 | freepi RPC 线 | deveco 线 |
+| pi 发来的 | 9400 客户端网关 | muse 队列线 | freepi RPC 线 | deveco 线 |
 |---|---|---|---|---|
 | `model` | 按名分发（未知→400） | 透传给接线员 | 仅路由；CLI 模型由服务 `service.config.json` 定 | 仅路由；模型由 deveco serve 定 |
-| `messages` 文本 | 剥增量后转发 | **增量**：8327 已剥，接线员 `wait-req` 再按 session+消息哈希去重 | 增量 `prompt` + 整段 `history`（含工具轨迹） | 增量 `prompt` + **新会话补整段历史** |
+| `messages` 文本 | 剥增量后转发 | **增量**：9400 已剥，接线员 `wait-req` 再按 session+消息哈希去重 | 增量 `prompt` + 整段 `history`（含工具轨迹） | 增量 `prompt` + **新会话补整段历史** |
 | 工具轨迹（assistant.tool_calls / role=tool） | 透传 | 随增量递（`wait-req` 只报工具清单差异） | ✅ 进 `history`（`[tool call x]` / `[tool result]`） | ✅ 新会话时进历史 |
 | `system` | 按需注入 | 作为新消息随增量递一次 | ✅ 全部 system 拼接 | ✅ 变了才重发（md5，pi 中途 patch 也能跟上） |
 | `tools` 清单 | 透传 | 透传 | ✅ setup 注入，**schema 照抄客户端** | ❌ 插件固定 4 个 `pi_*`，动态工具接不上 |
@@ -22,7 +22,7 @@
 
 ## muse 线的“增量”是两层的（澄清）
 
-1. **客户端网关 8327** 先用 `localSessions.fresh()` 按消息哈希剥掉已见过的历史，转发给上游的只有新增部分；
+1. **客户端网关 9400** 先用 `localSessions.fresh()` 按消息哈希剥掉已见过的历史，转发给上游的只有新增部分；
 2. **接线员 `wait-req.ts`** 拿到队列请求后再按 `sessionId` 过滤 + `seen.json` 哈希去重，只把新消息和工具清单差异递给 agent。
 
 所以队列文件里本来就不是全量历史；`QueueOperator` 只是把到达的（已剥增量的）请求原样落盘。

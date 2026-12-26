@@ -3,7 +3,7 @@ process.env.AGENTLINE_HOME=fs.mkdtempSync(path.join(os.tmpdir(),'al-rpc-'));
 const {RpcOperator}=await import('../src/rpc-operator.ts');
 const {applyRpcRoutes,route}=await import('../src/operators.ts');
 const {loadConfig,CONFIGF}=await import('../src/config.ts');
-const cfg={models:['agentline/freepi-rpc','freepi'],url:'http://svc:8330',callback:'http://gw:8328/tool-call',platform_tokens:1234};
+const cfg={models:['agentline/freepi-rpc','freepi'],url:'http://svc:9402',callback:'http://gw:8328/tool-call',platform_tokens:1234};
 
 /* 假服务:按 SSE 吐事件,记录收到的请求体 */
 function stubService(events:any[]=[],status=200){
@@ -21,7 +21,7 @@ const wait=(ms=20)=>new Promise(r=>setTimeout(r,ms));
 
 test('submit 打服务:session/prompt/history/gen/callback(?s=)',async()=>{const calls=stubService([{type:'done',text:'ok',gen:1}]);
 const{op,rid,sid}=mk();await wait();
-const c=calls.find(x=>x.url.endsWith('/prompt'));assert.equal(c.url,'http://svc:8330/prompt');
+const c=calls.find(x=>x.url.endsWith('/prompt'));assert.equal(c.url,'http://svc:9402/prompt');
 assert.equal(c.body.session,sid);assert.equal(c.body.id,rid);assert.equal(c.body.prompt,'hi');
 assert.match(c.body.history,/\[user\]\nhi/);assert.equal(c.body.gen,-1);assert.equal(c.body.callback,'http://gw:8328/tool-call?s=s');
 assert.equal(c.body.stream,true);assert.deepEqual(op.poll(rid),{content:'ok',reasoning_content:undefined})});

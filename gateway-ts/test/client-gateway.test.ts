@@ -2,7 +2,7 @@ import test from 'node:test'; import assert from 'node:assert'; import {parseRou
 test('多路由按模型分发',()=>{const r=parseRoutes({AGENTLINE_ROUTES:'muse-spark-1.3=http://vm:8317,agentline/deepseek-v4-flash=http://hw:8318'} as any);assert.equal(pickUpstream(r,'muse-spark-1.3'),'http://vm:8317');assert.equal(pickUpstream(r,'agentline/deepseek-v4-flash'),'http://hw:8318');assert.equal(pickUpstream(r,'other'),undefined);});
 test('单上游回退',()=>{const r=parseRoutes({AGENTLINE_UPSTREAM:'http://vm:8317'} as any);assert.equal(pickUpstream(r,'anything'),'http://vm:8317');});
 
-/* 客户端网关模式(8327):按模型分发 + 未知模型 400,不再静默走本地队列 */
+/* 客户端网关模式(9400):按模型分发 + 未知模型 400,不再静默走本地队列 */
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import http from 'node:http';
 process.env.AGENTLINE_HOME=fs.mkdtempSync(path.join(os.tmpdir(),'al-cgw-'));
 let seen:any[]=[];

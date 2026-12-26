@@ -2,7 +2,7 @@ import test from 'node:test'; import assert from 'node:assert'; import fs from '
 /* 网关等待 agent 超时:流式要回 error 块(不能静默 stop 成空回复) */
 process.env.AGENTLINE_HOME=fs.mkdtempSync(path.join(os.tmpdir(),'al-to-'));
 process.env.AGENTLINE_TIMEOUT='0.05';
-const SVC='http://svc-hang:8330';
+const SVC='http://svc-hang:9402';
 const realFetch=globalThis.fetch;
 (globalThis as any).fetch=async(url:any,init:any)=>{
   const u=String(url); if(!u.startsWith(SVC))return realFetch(url,init);

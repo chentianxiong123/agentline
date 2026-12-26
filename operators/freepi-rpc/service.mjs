@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const CFGF = process.env.AGENTLINE_RPC_CONFIG || path.join(HERE, 'service.config.json');
 const CFG = (() => { try { return JSON.parse(fs.readFileSync(CFGF, 'utf8')); } catch { return {}; } })();
-const PORT = CFG.port ?? 8330;
+const PORT = CFG.port ?? 9402;
 const MAX = CFG.max_sessions ?? 4;
 const IDLE = (CFG.idle_min ?? 10) * 60000;
 const CLI = CFG.cli || 'free-pi-cli';

@@ -1,6 +1,6 @@
 import test from 'node:test'; import assert from 'node:assert'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import {fileURLToPath} from 'node:url'; import {spawn} from 'node:child_process';
-/* 合并后的拓扑:单网关(8327 形态)同时做两件事——
-   本地模型就地跑 operator(→ 8330 服务 → CLI),其余模型按 AGENTLINE_ROUTES 转发(muse)。
+/* 合并后的拓扑:单网关(9400 形态)同时做两件事——
+   本地模型就地跑 operator(→ 9402 服务 → CLI),其余模型按 AGENTLINE_ROUTES 转发(muse)。
    全部本地进程,不需要 free-pi/ssh/额度。 */
 const TMP=fs.mkdtempSync(path.join(os.tmpdir(),'al-chain-'));
 process.env.AGENTLINE_HOME=TMP; process.env.AGENTLINE_TOKEN='123456';

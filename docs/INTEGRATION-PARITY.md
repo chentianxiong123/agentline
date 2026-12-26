@@ -7,7 +7,7 @@
 | 能力 | 华为 OpenCode/DevEco `operators/deveco-bridge/plugin.mjs` | freepi RPC（现网） `operators/freepi-rpc` |
 |---|---|---|
 | 宿主进程 | deveco serve（OpenCode 插件 API） | free-pi-cli **headless**（`FREEPI_RPC=1`）+ 插件 |
-| 网关 → agent | HTTP `POST :4096/session/<id>/message`(直连 serve) | HTTP/SSE `POST :8330/prompt`(华为机服务) |
+| 网关 → agent | HTTP `POST :9403/session/<id>/message`(直连 serve) | HTTP/SSE `POST :9402/prompt`(华为机服务) |
 | agent → 网关 | HTTP 响应，**整段** | 服务把 CLI 的 stdout 事件流转成 SSE 增量 |
 | 流式增量 | ✗ | ✓ `text_delta`/`thinking_delta`（provider 给就有；结果以 `agent_end` 为准） |
 | 客户端工具 | 4 个 typed（`pi_read/pi_bash/pi_edit/pi_write`） | 请求里的动态工具，**schema 照抄客户端** |
@@ -19,7 +19,7 @@
 | 取消 | — | `{"type":"abort"}`（不杀进程，槽位靠 idle 回收） |
 | 用量 | 全假 | 全假（真 usage 不透传，见 docs/USAGE.md） |
 | 进程模型 | 1 个常驻 serve | 常驻服务管 CLI 池（槽位上限 4，满了踢最久空闲会话，`idle_min` 回收） |
-| 部署形态 | serve:4096(loopback) + 网关内 operator | 华为机服务:8330 + 30s 巡检脚本，无 tmux |
+| 部署形态 | serve:9403(loopback) + 网关内 operator | 华为机服务:9402 + 30s 巡检脚本，无 tmux |
 | 健康检查 | 桥 `/healthz` | 服务 `/healthz` `/status` + supervisor 巡检拉起 |
 | 错误透传 | `deveco_error` | `freepi_error`（含 409 槽位原文，不再空回复） |
 | 测试手段 | 无 | `test/plugin.test.ts`（假 pi）+ `test/rpc-e2e.test.ts`（假 CLI 跑真网关） |

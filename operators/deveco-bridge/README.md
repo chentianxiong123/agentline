@@ -1,6 +1,6 @@
 # DevEco bridge 部署
 
-拓扑(2026-12-26 合并后): pi -> new-api -> **单网关 8327**(剥增量+按 model 分发,DevecoOperator 带 agent=agentline) -> 华为机 deveco serve 127.0.0.1:4096(直连,桥 8319 已删)。
+拓扑(2026-12-26 合并后): pi -> new-api -> **单网关 9400**(剥增量+按 model 分发,DevecoOperator 带 agent=agentline) -> 华为机 deveco serve 127.0.0.1:9403(直连,桥 8319 已删)。
 
 工具回调地址(2026-12-26):网关把 `[agentline-callback] http://<网关>/tool-call?s=<网关session>` 作为一个 part 塞进消息,
 插件在 `experimental.chat.messages.transform` 里摘掉(模型看不到)并按 session 记住,工具 execute 时回调该地址。
@@ -12,9 +12,9 @@
 
 剥离 deveco 原始内容: 默认 build agent 会注入约 45k 字符 ArkTS 系统提示词,插件 system.transform 剥不掉(fork 在钩子后拼回)。必须用 deveco-agent-config.json 里的自定义 agentline agent 合并进 ~/.config/deveco/deveco.jsonc,网关发消息带 agent 字段(AGENTLINE_DEVECO_AGENT 可覆盖)。environment 块(cwd=/root)插件层剥不到,靠 agent prompt 忽略、以首轮 pi system state 为准。
 
-配置(agentline.config.json 的 deveco 段): url=http://<华为机>:4096、callback=http://<网关>:8327/tool-call、token、agent。8329/8319 已下线。server.mjs/plugin.mjs 里的 __TOKEN__ 部署时替换为真实 token,不要提交真实 token。
+配置(agentline.config.json 的 deveco 段): url=http://<华为机>:9403、callback=http://<网关>:9400/tool-call、token、agent。8329/8319 已下线。server.mjs/plugin.mjs 里的 __TOKEN__ 部署时替换为真实 token,不要提交真实 token。
 
-华为机启动: deveco serve --port=4096 --hostname=127.0.0.1(带 DEVECO_DISABLE_DEFAULT_SKILLS=1 等),node ~/deveco-bridge.mjs,插件放 ~/.config/deveco/plugins/agentline.js。
+华为机启动: deveco serve --port=9403 --hostname=127.0.0.1(带 DEVECO_DISABLE_DEFAULT_SKILLS=1 等),node ~/deveco-bridge.mjs,插件放 ~/.config/deveco/plugins/agentline.js。
 
 内存瘦身: config 加 disabled_providers 禁掉除 deveco 外全部 provider(实测 331 个禁 330),/provider 从 9.1MB 降到约 1KB,serve RSS 456MB 降到 308MB;mcp.homegraph.enabled=false;skills 目录移走。
 

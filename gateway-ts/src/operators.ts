@@ -70,7 +70,7 @@ if(process.env.AGENTLINE_DEVECO_URL){const op=new DevecoOperator(process.env.AGE
 applyRpcRoutes(ROUTES,cfg);applyDevecoRoutes(ROUTES,cfg);return ROUTES}
 /* 配置里的 rpc 路由注册到 ROUTES;同名后写即覆盖 */
 export function applyRpcRoutes(m:Map<string,Operator>,cfg:Config){for(const r of cfg.rpc){const op=new RpcOperator(r) as Operator;for(const md of r.models)m.set(md,op)}}
-/* deveco 路由:url 直连 serve(4096),callback 指向本网关,不再经 8319 桥 */
+/* deveco 路由:url 直连 serve(9403),callback 指向本网关,不再经 8319 桥 */
 export function applyDevecoRoutes(m:Map<string,Operator>,cfg:Config){for(const r of cfg.deveco||[]){const op=new DevecoOperator(r) as Operator;for(const md of r.models)m.set(md,op)}}
 export function route(model?:string){return (model&&ROUTES.get(model))||ROUTES.values().next().value as Operator}
 resetRoutes();
