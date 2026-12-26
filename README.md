@@ -11,10 +11,10 @@ agent 用自己的正常通道工作，不碰任何上游凭证，区别于 CPA/
 ## 架构
 
 ```
-pi ──OpenAI 协议──▶ new-api(渠道24) ──▶ 客户端网关(meilan:8327,剥增量/绑 x-session-id/按 model 分发)
+pi ──OpenAI 协议──▶ new-api(渠道24) ──▶ 单网关(meilan:8327:剥增量/绑 x-session-id/按 model 分发;本地 operator 就地跑,其余转发)
   ├─ muse 线:VM muse网关:8317 写文件队列,接线员 wait-req 按 session 守,agent-answer 作答/回调工具
-  ├─ freepi 线:meilan freepi网关:8328 ──HTTP/SSE──▶ 华为机 rpc服务:8330(管 free-pi-cli 池,FREEPI_RPC=1;插件在进程内代理客户端工具)
-  └─ deveco 线:meilan deveco网关:8329 ──▶ 华为桥:8319 ──▶ deveco serve:4096(自定义 agent)
+  ├─ freepi 线:网关内 RpcOperator ──HTTP/SSE──▶ 华为机 rpc服务:8330(管 free-pi-cli 池,FREEPI_RPC=1;插件在进程内代理客户端工具)
+  └─ deveco 线:网关内 DevecoOperator ──▶ deveco serve:4096(华为机 loopback;插件自带回调路由,8319 桥已删)
 各平台独立文档:operators/muse-queue|freepi-rpc|deveco-bridge/README.md;总部署 docs/SKILL-DEPLOY.md;字段透传矩阵 docs/PASSTHROUGH.md
 ```
 

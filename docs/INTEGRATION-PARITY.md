@@ -7,7 +7,7 @@
 | 能力 | 华为 OpenCode/DevEco `operators/deveco-bridge/plugin.mjs` | freepi RPC（现网） `operators/freepi-rpc` |
 |---|---|---|
 | 宿主进程 | deveco serve（OpenCode 插件 API） | free-pi-cli **headless**（`FREEPI_RPC=1`）+ 插件 |
-| 网关 → agent | HTTP `POST :8319/session/<id>/message` | HTTP/SSE `POST :8330/prompt`(华为机服务) |
+| 网关 → agent | HTTP `POST :4096/session/<id>/message`(直连 serve) | HTTP/SSE `POST :8330/prompt`(华为机服务) |
 | agent → 网关 | HTTP 响应，**整段** | 服务把 CLI 的 stdout 事件流转成 SSE 增量 |
 | 流式增量 | ✗ | ✓ `text_delta`/`thinking_delta`（provider 给就有；结果以 `agent_end` 为准） |
 | 客户端工具 | 4 个 typed（`pi_read/pi_bash/pi_edit/pi_write`） | 请求里的动态工具，**schema 照抄客户端** |
@@ -19,7 +19,7 @@
 | 取消 | — | `{"type":"abort"}`（不杀进程，槽位靠 idle 回收） |
 | 用量 | 全假 | 全假（真 usage 不透传，见 docs/USAGE.md） |
 | 进程模型 | 1 个常驻 serve | 常驻服务管 CLI 池（槽位上限 4，满了踢最久空闲会话，`idle_min` 回收） |
-| 部署形态 | serve:4096 + 桥:8319 | 华为机服务:8330 + 30s 巡检脚本，无 tmux |
+| 部署形态 | serve:4096(loopback) + 网关内 operator | 华为机服务:8330 + 30s 巡检脚本，无 tmux |
 | 健康检查 | 桥 `/healthz` | 服务 `/healthz` `/status` + supervisor 巡检拉起 |
 | 错误透传 | `deveco_error` | `freepi_error`（含 409 槽位原文，不再空回复） |
 | 测试手段 | 无 | `test/plugin.test.ts`（假 pi）+ `test/rpc-e2e.test.ts`（假 CLI 跑真网关） |
@@ -54,6 +54,6 @@
 - `gateway-ts/test/rpc-e2e.test.ts`：**真网关** + `operators/freepi-rpc/fake-cli.mjs`（严格按 pi RPC 协议说话），覆盖
   setup 注入 → prompt → `/tool-call?s=` → tool_calls 下发 → 结果回程 → 同轮收尾
 - 配置里 `ssh: ""` 即本地起进程（不用 ssh、不用 free-pi），集成测试就是这么跑的
-- `gateway-ts/test/rpc-chain.test.ts`：**整链**（客户端网关 8327 形态 → freepi 网关 8328 形态 → 服务 → 假 CLI），
+- `gateway-ts/test/rpc-chain.test.ts`：**合并后拓扑**（单网关：本地模型→服务→假 CLI；非本地模型→按路由转发），
   覆盖按 model 分发、工具回环、未知模型 400、`/v1/models` 列路由名
 - 想用真模型自测：让 fake-cli 调 new-api 的 `agnes/agnes-3.0-flash`（自己的额度，不占 Freepi 槽位）

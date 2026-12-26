@@ -3,9 +3,9 @@
 网关不再 ssh 起进程。华为机上跑一个常驻服务 `service.mjs`，它管 free-pi-cli 进程池：
 
 ```
-pi → new-api → meilan 8327 → 8328 freepi网关 ──HTTP/SSE──▶ 华为机 :8330 服务 ──stdin/stdout JSON──▶ free-pi-cli × N
+pi → new-api → meilan 8327 单网关(RpcOperator) ──HTTP/SSE──▶ 华为机 :8330 服务 ──stdin/stdout JSON──▶ free-pi-cli × N
                                                                   │
-     客户端工具回环：服务里插件的代理工具 ──POST──▶ 8328 /tool-call?s=<session> ──▶ pi 在客户端执行
+     客户端工具回环：服务里插件的代理工具 ──POST──▶ 8327 /tool-call?s=<session> ──▶ pi 在客户端执行
 ```
 
 ## 服务接口（`operators/freepi-rpc/service.mjs`）
@@ -71,8 +71,8 @@ pi 官方 RPC 协议（`pi-coding-agent/dist/modes/rpc/rpc-mode.js`），不是 
 
 - 华为机：tmux 已停、`agentline-bridge.js` 已移除，只留 `~/.pi/extensions/agentline.js`（本目录 plugin/ 的副本）；8318 不再监听
 - meilan：`/opt/agentline-gateway` 部署本仓库 src + `agentline.config.json`（rpc 已启用，idle_min=10），`start-freepi.sh` 去掉 `AGENTLINE_FREEPI_URL`
-- 8328 的 `/v1/models`：`agentline/freepi-rpc`、`freepi`、`agentline/deepseek-v4-flash`、`agentline/deepseek-v4.1-flash-1214` 全部指向 RpcOperator（同名桥路由被取代）
-- 端到端（mock pi 客户端打 8328）：第 1 轮模型发 `bash` 工具调用 -> 网关推 tool_calls -> 客户端执行 -> 结果回灌 -> 模型继续同一轮 -> 最终文本 `AGENTLINE_OK`（t+30s）；第 2 轮同 session 追问上一条命令，正确答出 `echo AGENTLINE_OK`（t+35s）
+- 8327 的 `/v1/models`：`agentline/freepi-rpc`、`freepi`、`agentline/deepseek-v4-flash`、`agentline/deepseek-v4.1-flash-1214` 全部指向 RpcOperator（同名桥路由被取代）
+- 端到端（mock pi 客户端打 8327）：第 1 轮模型发 `bash` 工具调用 -> 网关推 tool_calls -> 客户端执行 -> 结果回灌 -> 模型继续同一轮 -> 最终文本 `AGENTLINE_OK`（t+30s）；第 2 轮同 session 追问上一条命令，正确答出 `echo AGENTLINE_OK`（t+35s）
 
 ## 工具回环（RPC 模式，插件仍在进程内）
 

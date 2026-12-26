@@ -3,7 +3,7 @@
 把常驻 agent 接成 OpenAI 兼容端点(私人自用,下游限定 pi)。总部署与铁律见 docs/SKILL-DEPLOY.md,各平台独立内容见 operators/<平台>/README.md。
 
 ## 组件
-- gateway-ts/src/server.ts:统一网关(客户端 8327 剥增量分发 / muse 8317 队列 / freepi 8328 / deveco 8329,按环境变量区分角色)
+- gateway-ts/src/server.ts:单网关 8327 —— 剥增量+绑 session+按 model 分发;本地 operator(freepi→8330、deveco→4096)就地跑,其余转发 muse(8317)
 - gateway-ts/src/wait-req.ts:接线员按 session 无限阻塞+增量去重
 - gateway-ts/src/agent-answer.ts:answer/toolcalls 写回与客户端工具回调
 - operators/:muse-queue、freepi-rpc、deveco-bridge 三个适配层

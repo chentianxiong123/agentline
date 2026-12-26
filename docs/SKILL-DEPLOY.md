@@ -2,10 +2,9 @@
 
 只讲拓扑与通用铁律;各平台独立内容在 operators/<平台>/README.md,不要混。
 
-拓扑:pi -> new-api(渠道24 agentline) -> 客户端网关(meilan 8327,唯一入口,剥增量/绑 x-session-id/按 model 分发) -> 三条线:
-- muse 线:VM muse网关 8317,队列+接线员。见 operators/muse-queue/README.md
-- freepi 线:meilan freepi网关 8328 --HTTP/SSE--> 华为机 **agentline-rpc 服务:8330**(管 free-pi-cli 池,`FREEPI_RPC=1`;无 tmux、无 8318,插件在 RPC 进程内代理客户端工具)。见 operators/freepi-rpc/README.md
-- deveco 线:meilan deveco网关 8329 -> 华为机桥 8319 -> deveco serve 4096。见 operators/deveco-bridge/README.md
+拓扑:pi -> new-api(渠道24) -> **单网关(meilan 8327)**;网关按 model 分发:本地 operator(freepi→华为:8330、deveco→华为:4096)就地跑,其余转发 muse(VM:8317)。见 operators/muse-queue/README.md
+- freepi 线:网关内 RpcOperator --HTTP/SSE--> 华为机 **agentline-rpc 服务:8330**(管 free-pi-cli 池,`FREEPI_RPC=1`;无 tmux、无 8318,插件在 RPC 进程内代理客户端工具)。见 operators/freepi-rpc/README.md
+- deveco 线:单网关内 DevecoOperator -> 华为机 deveco serve 4096(loopback);工具回调由插件自带路由(8319 桥已删)。见 operators/deveco-bridge/README.md
 
 客户端网关环境变量:AGENTLINE_PORT=8327 AGENTLINE_SEEN_FILE=/opt/agentline-gateway/seen.json AGENTLINE_ROUTES 按 model 指向三条线网关。
 
@@ -18,4 +17,4 @@
 - 工具回调按 x-agentline-callback 头回请求网关,插件不许写死地址;换设备只改网关 AGENTLINE_CALLBACK_URL。
 - 模型三线:agentline/muse-spark-1.3、agentline/deepseek-v4.1-flash-1214、agentline/DeepSeek-V4.1-Flash-1017,按 model 名路由即切模型;同 session 切线上下文不衔接(新线只收增量),切模型开新 session。
 - 透传边界(哪些字段搬得动、哪些宿主不支持)见 docs/PASSTHROUGH.md。
-- 端口:8317(muse)/8319(deveco桥)/8327(客户端)/8328(freepi)/8329(deveco)/8330(freepi rpc服务)/4096(deveco serve);8318 随 TUI 桥退役已下线。方向是单入口+内部绑 127.0.0.1,未动活线。
+- 端口(2026-12-26 合并后):3000 new-api / **8327 单网关** / 8330 华为 rpc 服务 / 4096 deveco serve(华为 loopback) / 8317 muse(VM)。8328、8329、8319、8318 已全部下线。

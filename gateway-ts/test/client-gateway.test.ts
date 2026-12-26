@@ -22,3 +22,15 @@ assert.equal(r.status,400);const j:any=await r.json();assert.equal(j.error.type,
 test('system 透传给 deepseek/freepi 线',async()=>{seen=[];await post('agentline/deepseek-v4.1-flash-1214',[{role:'system',content:'SYS'},{role:'user',content:'q'}]);
 assert.equal(seen[0].messages[0].role,'system');assert.equal(seen[0].messages[0].content,'SYS')});
 test.after(()=>{gw.closeAllConnections();gw.close();up.closeAllConnections();up.close();});
+
+/* 混合模式:本地 operator 优先,其余转发,未知 400 */
+test('本地模型走 operator,不转发',async()=>{const calls:any[]=[];const real=globalThis.fetch;
+ (globalThis as any).fetch=async(url:any,init:any)=>{const u=String(url);
+  if(u.startsWith('http://svc-local')){calls.push({u,body:JSON.parse(init.body)});const s=new ReadableStream({start(c){c.enqueue(new TextEncoder().encode('data: '+JSON.stringify({type:'done',text:'LOCAL',gen:1})+'\n\n'));c.close()}});return{ok:true,status:200,body:s}}
+  return real(url,init)};
+ const {resetRoutes}=await import('../src/operators.ts');
+ resetRoutes({rpc:[{models:['freepi'],url:'http://svc-local',callback:'http://127.0.0.1:1/tool-call'}]});
+ seen=[];const j:any=await (await post('freepi',[{role:'user',content:'hi'}])).json();
+ assert.equal(j.choices[0].message.content,'LOCAL','应走本地 operator');assert.equal(seen.length,0,'不该转发给上游');
+ assert.equal(calls.length,1);
+ (globalThis as any).fetch=real});

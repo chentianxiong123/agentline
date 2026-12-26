@@ -1,7 +1,7 @@
 # 交流逻辑
 
 ## freepi 链路
-pi 发 OpenAI 协议 -> new-api -> ryzen 8319 网关 -> 增量新 user 消息 -> 华为 8330 rpc 服务 sendUserMessage 注入 freepi 会话。
+pi 发 OpenAI 协议 -> new-api -> meilan 8327 单网关 -> 增量新 user 消息 -> 华为 8330 rpc 服务 -> 注入 free-pi-cli 会话。
 freepi 回复文本经网关拼 OpenAI 协议回 pi 显示，不是直达屏幕。
 
 ## 工具
