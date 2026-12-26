@@ -3,7 +3,7 @@ export type Msg={role:string;content?:unknown};
 export const msgHash=(m:Msg)=>crypto.createHash('md5').update(m.role+JSON.stringify(m.content||'')).digest('hex');
 export const fingerprint=(msgs:Msg[])=>crypto.createHash('md5').update(msgs.slice(0,3).map(msgHash).join(',')).digest('hex').slice(0,16);
 // 会话绑定只认 x-session-id:仅 pi 的 sessionAffinityFormat=openrouter 会发这个头
-// (openai 格式发 session_id/x-session-affinity,auto 对自建 baseURL 不发,均不适配,见 docs/DUAL-GATEWAY.md)。
+// (openai 格式发 session_id/x-session-affinity,auto 对自建 baseURL 不发,均不适配,历史见 docs/history/DUAL-GATEWAY.md)。
 // 返回 undefined=没带头(调用方走指纹回退并告警);带了但非法直接抛错,不静默吞。
 export function sessionIdFromHeaders(headers:Record<string,string|string[]|undefined>):string|undefined{
   const raw=headers['x-session-id']; if(raw===undefined)return undefined;

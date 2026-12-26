@@ -62,4 +62,4 @@ echo '[{...},{...}]' | node gateway-ts/src/agent-answer.ts toolcalls <id>
 - usage 全假固定节奏，非真实用量。
 - 网关重启/VM换机窗口在飞流会断（Stream ended without finish_reason），优雅退出只救 SIGTERM。
 
-设计细节见 DESIGN.md，探索记录见 EXPLORATION.md，接线员守则见 SKILL.md。
+设计见 DESIGN.md；历史文档在 docs/history/；接线员守则见 SKILL.md。

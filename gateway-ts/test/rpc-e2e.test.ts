@@ -107,3 +107,10 @@ const types=got.map((e:any)=>e.type);
 assert.ok(types.includes('session.spawn')||types.includes('delta'),'补发应含旧事件: '+types.join(','));
 const replayed=got.slice(1).filter((e:any)=>e.seq);assert.ok(replayed.length>0,'应有补发事件');
 assert.ok(replayed.every((e:any,i:number,arr:any[])=>i===0||e.seq>arr[i-1].seq),'补发 seq 应递增: '+JSON.stringify(replayed.map((e:any)=>e.seq)))});
+
+/* ---- 服务侧 abort/compact 资源路径 ---- */
+test('POST /session/:id/abort 与 DELETE 都能用',async()=>{const c:any=await (await S('/session',{method:'POST',body:JSON.stringify({session:'ab1'})})).json();
+assert.equal(c.session,'ab1');
+const a=await S('/session/ab1/abort',{method:'POST'});assert.equal(a.status,200);assert.equal((await a.json() as any).ok,true);
+const d=await S('/session/ab1',{method:'DELETE'});assert.equal(d.status,200);
+assert.equal((await S('/session/ab1/abort',{method:'POST'})).status,404,'会话没了 abort 应 404')});
