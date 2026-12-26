@@ -35,6 +35,8 @@
     "completion_factor": 1.5,
     "thinking_mult": 3,
     "min_completion": 200,
-    "rounds_out_bonus": 500
+    "rounds_out_bonus": 500,
+    "jitter": 0.15,
+    "jitter_prompt": 0.02
   }
 }

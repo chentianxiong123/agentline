@@ -47,6 +47,10 @@ total  = prompt + completion （OpenAI 协议：total = prompt + completion）
 cached = platform_tokens + growth（且 <= prompt）
 ```
 
+**全都加抖动**（`jitter` / `jitter_prompt`，默认 ±15% / ±2%）：这些数字本来就是假的，
+固定比例一眼就是机器生成；按比例上下浮动才像真平台逐次波动。抖动后仍强制
+`total = prompt + completion`、`cached <= prompt`。
+
 **输出绝不能只算正文**：思考（thinking）通常比可见正文大好几倍，工具参数也算输出，
 多轮任务里每一轮都会再生成一份 —— 所以 `completion_factor(1.5) × thinking_mult(3)` 再加保底
 `min_completion(200)` 和多轮加成 `rounds_out_bonus(500)`。短回复（如“收到”）也会算出 ~200 token，

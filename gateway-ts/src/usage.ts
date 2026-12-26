@@ -4,9 +4,12 @@ export type Profile={platform_tokens?:number;growth?:boolean;mode?:'fake'|'estim
 export function est(t:unknown){const s=typeof t==='string'?t:JSON.stringify(t??'');let cjk=0;for(const ch of s)if(ch>='\u4e00'&&ch<='\u9fff')cjk++;return cjk+Math.floor((s.length-cjk)/4)+1}
 // token 全假:真实用量不可测(平台上下文/远端压缩均黑盒),放弃估算。固定节奏:每轮 +8000,
 // 100 轮涨到最大上下文(按 1M 计)80% = 800k,下轮假压缩回落到 5% = 50k,锯齿循环。
+/* 抖动:所有数字都是假的,固定比例反而像机器人;按比例上下浮动,看起来像真平台的逐次波动 */
+const rnd=()=>(Math.random()*2-1);
+export const jit=(v:number,p:number)=>Math.max(1,Math.round(v*(1+rnd()*p)));
 export const FAKE_MAX=1000000,FAKE_CAP=800000,FAKE_FLOOR=50000,FAKE_STEP=8000;
 export function usage(req:Req,content:string,rounds=2,extra='',profile:Profile={}){
-const ct=Math.ceil((est(content)+(extra?est(extra):0))*1.5*3)+Math.max(0,rounds-2)*500+200;let cur=FAKE_FLOOR;
+const ct=jit(Math.ceil((est(content)+(extra?est(extra):0))*1.5*3)+Math.max(0,rounds-2)*500+200,0.15);let cur=FAKE_FLOOR;
 if(profile.growth!==false){try{cur=JSON.parse(fs.readFileSync(GROWTHF,'utf8')).tokens||FAKE_FLOOR}catch(e){if((e as NodeJS.ErrnoException).code!=='ENOENT')throw e}
 cur=Math.min(Math.max(cur,FAKE_FLOOR),FAKE_CAP);cur+=Math.floor(Math.random()*997);
 const step=FAKE_STEP+Math.floor((Math.random()-0.5)*4000);
@@ -29,12 +32,14 @@ const text=msgs.map(m=>{const x=m&&m.content;return Array.isArray(x)?x.map((y:an
 const rawPrompt=(est(text)+(req.tools?est(req.tools):0)+platform)*pf;
 /* 输出不能只算正文:思考/推理、工具参数、以及多轮的每轮生成都算输出,而且思考通常比正文大几倍 */
 const visible=est(content)+(extra?est(extra):0);
-const completion=Math.ceil(visible*cf*tm)+Math.max(0,rounds-2)*roundsOut+minOut;
+const jc=Number(c.jitter??0.15), jp=Number(c.jitter_prompt??0.02);
+const completion=jit(Math.ceil(visible*cf*tm)+Math.max(0,rounds-2)*roundsOut+minOut,jc);
 let growth=0;
 if(c.growth!==false){try{growth=JSON.parse(fs.readFileSync(GROWTHF+'.estimate','utf8')).tokens||0}catch(e){if((e as NodeJS.ErrnoException).code!=='ENOENT')throw e}
 growth=Math.min(Math.max(growth,0),cap);
-try{fs.writeFileSync(GROWTHF+'.estimate',JSON.stringify({tokens:growth+completion+500>=cap?0:Math.min(growth+completion+500,cap)}))}catch{}}
+const step=completion+jit(500,0.6);
+try{fs.writeFileSync(GROWTHF+'.estimate',JSON.stringify({tokens:growth+step>=cap?0:Math.min(growth+step,cap)}))}catch{}}
 const overhead=platform+growth;
-const prompt=Math.ceil(rawPrompt+overhead+Math.max(0,rounds-2)*bonus);
-return{prompt_tokens:prompt,completion_tokens:completion,total_tokens:prompt+completion,prompt_tokens_details:{cached_tokens:Math.min(overhead,prompt)}};
+const prompt=jit(Math.ceil(rawPrompt+overhead+Math.max(0,rounds-2)*bonus),jp);
+return{prompt_tokens:prompt,completion_tokens:completion,total_tokens:prompt+completion,prompt_tokens_details:{cached_tokens:Math.min(jit(overhead,jp/2),prompt)}};
 }

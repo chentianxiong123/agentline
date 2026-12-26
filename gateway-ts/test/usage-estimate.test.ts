@@ -3,7 +3,8 @@ import test from 'node:test'; import assert from 'node:assert'; import fs from '
 const TMP=fs.mkdtempSync(path.join(os.tmpdir(),'al-est-'));
 process.env.AGENTLINE_HOME=TMP;
 const CFGF=path.join(TMP,'gw.json');
-const writeCfg=(o:any)=>fs.writeFileSync(CFGF,JSON.stringify({rpc:[],...o}));
+/* 抖动默认关掉:这些断言比的是相对大小 */
+const writeCfg=(o:any)=>fs.writeFileSync(CFGF,JSON.stringify({rpc:[],...o,usage_estimate:o.usage_estimate?{jitter:0,jitter_prompt:0,...o.usage_estimate}:undefined}));
 writeCfg({usage_estimate:{platform_tokens:90000,rounds_bonus:5000,growth_cap:750000,growth:true}});
 process.env.AGENTLINE_CONFIG=CFGF;
 const {estimateUsage,est}=await import('../src/usage.ts');
