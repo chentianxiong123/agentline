@@ -10,5 +10,5 @@
 
 ## 操作
 - 代码先改测绿(npm --prefix gateway-ts test,串行)再部署,部署后 curl 各 /healthz 验证
-- 日志 agentline.jsonl 查 req/resp、local-inc、wait_s;状态 node gateway-ts/src/status.ts
+- 日志按端口分文件 `agentline-<port>.jsonl`(req/resp/resp-error/timeout/compaction-intercept/summarization-req/guard-reject/image/no-session-id),超 5MB 轮转 .1;状态 node gateway-ts/src/status.ts
 - 慢先查接线员/桥是否在岗,不要闷头重试

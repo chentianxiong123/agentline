@@ -30,7 +30,7 @@
 ## 标准化
 
 - 模型名可配置（AGENTLINE_MODEL）
-- 日志 JSONL 一行一事件 ~/workspace/agentline/agentline.jsonl：
+- 日志 JSONL 一行一事件 ~/workspace/agentline/agentline-<port>.jsonl(按网关端口分文件)：
   - {"event":"req","id","model","msgs","stream","bytes","ts"}
   - {"event":"pick","id","msgs","cache_new","cache_hit","seen","ts"}
   - {"event":"resp","id","wait_s","chars","ts"} / {"event":"timeout","id","ts"}
@@ -45,7 +45,7 @@
 2. 接线员：建 fresh 旁聊，下发指令循环跑 `gateway/wait-req.ts` +
    `gateway-ts/src/agent-answer.ts answer <id> <回复>`
 3. 客户端 base_url 指网关，model=<AGENTLINE_MODEL>
-4. 验证：发请求看 agentline.jsonl 的 req→pick→resp 与 wait_s
+4. 验证：发请求看 agentline-<port>.jsonl 的 req→resp 与 wait_s(muse 线另有 wait-req 的 pick 事件在 agentline.jsonl)
 
 ## 已知限制
 

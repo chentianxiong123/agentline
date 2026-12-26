@@ -3,7 +3,7 @@
 ## VM(home 持久,系统盘随换机清)
 - 代码拷贝 ~/workspace/mybilibili-admin-web(源头是 ryzen /mnt/shared/agentline + GitHub)
 - 队列 ~/workspace/agentline/queue/(请求/回复/claim/会话子目录)
-- seen ~/workspace/agentline/seen.json;growth operator_growth.json;日志 agentline.jsonl
+- seen ~/workspace/agentline/seen.json;growth operator_growth.json;日志 agentline-<port>.jsonl(按网关端口分文件,5MB 轮转)
 - supervisor.sh 30 秒巡检自恢复;recover.sh 一键恢复;watchdog.py 哨兵事件驱动
 - 服务二进制全在 home(~/opt),不靠 apt/systemd
 

@@ -7,5 +7,4 @@ export function check(msgs:Msg[]):boolean{if(msgs.length<=4)return true;
 let seen=new Set<string>(); try{seen=new Set(JSON.parse(fs.readFileSync(SEENF,'utf8')))}catch(e){if((e as NodeJS.ErrnoException).code!=='ENOENT')throw e}
 const hits=msgs.filter(m=>seen.has(msgHash(m))).length;
 const compacted=msgs.some(m=>String(m.content||'').startsWith(MARK));
-log('cacheguard',{msgs:msgs.length,hits,ratio:+(hits/msgs.length).toFixed(3),compacted});
-if(hits/msgs.length<0.5&&!compacted){log('reject',{msgs:msgs.length,hits});return false} return true}
+if(hits/msgs.length<0.5&&!compacted){log('guard-reject',{msgs:msgs.length,hits});return false} return true}
