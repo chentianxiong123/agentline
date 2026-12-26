@@ -44,7 +44,7 @@ pi ──OpenAI 协议──▶ new-api(渠道24) ──▶ 网关进程(meilan:
 ## 运行
 
 ```bash
-node gateway-ts/src/server.ts     # 监听 0.0.0.0:8317
+node gateway-ts/src/server.ts     # 监听 0.0.0.0:9400
 node gateway-ts/src/wait-req.ts   # 接线员侧守队列
 node gateway-ts/src/agent-answer.ts answer <id> <回复>
 node gateway-ts/src/agent-answer.ts toolcall <id> <工具名> '<json参数>'
