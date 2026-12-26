@@ -54,12 +54,13 @@ assert.equal(req.messages[0].content[1].text,'[图片已随消息附上,直接�
 test('deveco 图片走 FilePart',async()=>{const m=await mockDeveco();const op=new DevecoOperator(m.url);
 op.submit({messages:[{role:'user',content:'看图'}],images:[{type:'image',data:'AAA',mimeType:'image/png'}]} as any,'sid-img');await sleep(80);
 const msg=m.calls.find(c=>c.url.endsWith('/message'))!;
-assert.equal(msg.body.parts.length,2);
+assert.equal(msg.body.parts.length,3,'text + file + 回调标记');
 assert.deepEqual(msg.body.parts[1],{type:'file',mime:'image/png',filename:'image.png',url:'data:image/png;base64,AAA'});
+assert.match(msg.body.parts[2].text,/^\[agentline-callback\] /);
 m.close()});
 test('deveco 纯文本不带 file part',async()=>{const m=await mockDeveco();const op=new DevecoOperator(m.url);
 op.submit({messages:[{role:'user',content:'no image'}]},'sid-txt');await sleep(80);
-assert.equal(m.calls.find(c=>c.url.endsWith('/message'))!.body.parts.length,1);m.close()});
+assert.equal(m.calls.find(c=>c.url.endsWith('/message'))!.body.parts.length,2,'text + 回调标记');m.close()});
 
 /* ---------- 透传:system 变化重发 / 新会话补历史 ---------- */
 test('system 变了才重发,不变不重发',async()=>{const m=await mockDeveco();const op=new DevecoOperator(m.url);
@@ -75,3 +76,14 @@ test('新会话补全历史(含工具轨迹)',async()=>{const m=await mockDeveco
 op.submit({messages:[{role:'user',content:'q1'},{role:'assistant',content:'',tool_calls:[{id:'t1',type:'function',function:{name:'bash',arguments:'{"command":"ls"}'}}]},{role:'tool',content:'file.txt'},{role:'user',content:'q2'}]},'sid-hist');await sleep(80);
 const txt=m.calls.filter(c=>c.url.endsWith('/message'))[0].body.parts[0].text;
 assert.match(txt,/\[tool call bash\] \{"command":"ls"\}/);assert.match(txt,/\[tool result\]\nfile\.txt/);assert.match(txt,/q2/);m.close()});
+
+/* ---------- 回调地址随消息带给插件(桥可退役) ---------- */
+test('消息里带 [agentline-callback] 标记,指向本网关且带 ?s=<网关session>',async()=>{const m=await mockDeveco();const op=new DevecoOperator(m.url);
+op.submit({messages:[{role:'user',content:'q'}]},'sid-cb');await sleep(80);
+const parts=m.calls.find(c=>c.url.endsWith('/message'))!.body.parts;
+const marker=parts.find((p:any)=>String(p.text||'').startsWith('[agentline-callback] '));
+assert.ok(marker,'应有回调标记 part');
+assert.equal(marker.text,'[agentline-callback] http://127.0.0.1:8329/tool-call?s=sid-cb');m.close()});
+test('ownsSession:认自己的网关 session',async()=>{const m=await mockDeveco();const op=new DevecoOperator(m.url);
+op.submit({messages:[{role:'user',content:'q'}]},'sid-own');await sleep(80);
+assert.equal(op.ownsSession('sid-own'),true);assert.equal(op.ownsSession('别人'),false);m.close()});

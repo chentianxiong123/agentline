@@ -12,6 +12,7 @@
 | 工具轨迹（assistant.tool_calls / role=tool） | 透传 | 随增量递（`wait-req` 只报工具清单差异） | ✅ 进 `history`（`[tool call x]` / `[tool result]`） | ✅ 新会话时进历史 |
 | `system` | 按需注入 | 作为新消息随增量递一次 | ✅ 全部 system 拼接 | ✅ 变了才重发（md5，pi 中途 patch 也能跟上） |
 | `tools` 清单 | 透传 | 透传 | ✅ setup 注入，**schema 照抄客户端** | ❌ 插件固定 4 个 `pi_*`，动态工具接不上 |
+| 工具回调地址 | — | — | `?s=<session>` | ✅ 随消息带 `[agentline-callback]` 标记，插件自路由 |
 | `tool_choice` / `parallel_tool_calls` | 透传 | 透传 | ❌ pi RPC 无此字段 | ❌ deveco 消息 API 无 |
 | 图片（`data:`） | — | 落盘 + 路径 | ✅ `prompt.images` | ✅ `FilePart` data URL |
 | `reasoning_effort` / `reasoning.effort` | 透传 | 透传 | ✅ → `set_thinking_level`（off/minimal/low/medium/high/xhigh/max） | ❌ |
