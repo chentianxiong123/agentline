@@ -3,14 +3,14 @@ process.env.AGENTLINE_HOME=fs.mkdtempSync(path.join(os.tmpdir(),'al-'));
 process.env.AGENTLINE_CALLBACK_URL='http://127.0.0.1:8329';process.env.AGENTLINE_DEVECO_TOKEN='test-token';
 const {DevecoOperator,resetRoutes}=await import('../src/operators.ts');resetRoutes({rpc:[]});
 const sleep=(ms:number)=>new Promise(r=>setTimeout(r,ms));
-async function mockDeveco(opts:{failSession?:boolean,failMsg?:boolean}={}){
+async function mockDeveco(opts:{failSession?:boolean,failMsg?:boolean;tokens?:any}={}){
 const calls:{url:string,headers:any,body:any}[]=[];
 const s=http.createServer(async(req,res)=>{let b='';for await(const c of req)b+=c;
 const body=b?JSON.parse(b):{};calls.push({url:req.url!,headers:req.headers,body});
 res.setHeader('Content-Type','application/json');
 if(req.url==='/session'){if(opts.failSession){res.statusCode=500;res.end('boom');return}res.end(JSON.stringify({id:'ses_1'}));return}
 if(opts.failMsg){res.statusCode=502;res.end('bad');return}
-res.end(JSON.stringify({parts:[{type:'reasoning',text:'th'},{type:'text',text:'hi'}],info:{tokens:{input:10,output:3,cache:{read:5,write:2}}}}))});
+res.end(JSON.stringify({parts:[{type:'reasoning',text:'th'},{type:'text',text:'hi'}],info:{tokens:opts.tokens||{input:10,output:3,cache:{read:5,write:2}}}}))});
 await new Promise<void>(r=>s.listen(0,'127.0.0.1',r));const port=(s.address() as any).port;
 return{url:`http://127.0.0.1:${port}`,calls,close:()=>{s.closeAllConnections();s.close()}}}
 test('deveco建会话带回调头+agent+system state首轮',async()=>{const m=await mockDeveco();const op=new DevecoOperator(m.url);
@@ -87,3 +87,8 @@ assert.equal(marker.text,'[agentline-callback] http://127.0.0.1:8329/tool-call?s
 test('ownsSession:认自己的网关 session',async()=>{const m=await mockDeveco();const op=new DevecoOperator(m.url);
 op.submit({messages:[{role:'user',content:'q'}]},'sid-own');await sleep(80);
 assert.equal(op.ownsSession('sid-own'),true);assert.equal(op.ownsSession('别人'),false);m.close()});
+
+/* ---- 真实用量（deveco info.tokens） ---- */
+test('real_usage:deveco 的 info.tokens 映射成 OpenAI 用量',async()=>{const m=await mockDeveco({tokens:{input:20,output:5,reasoning:2,cache:{read:100,write:10}}});const op=new DevecoOperator({url:m.url,real_usage:true} as any);
+const rid=op.submit({messages:[{role:'user',content:'q'}]},'u1');await sleep(120);const r:any=op.poll(rid);
+assert.deepEqual(r.usage,{prompt_tokens:130,completion_tokens:5,total_tokens:125,prompt_tokens_details:{cached_tokens:100},completion_tokens_details:{reasoning_tokens:2}});m.close()});

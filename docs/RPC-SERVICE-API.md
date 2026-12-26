@@ -31,7 +31,7 @@ data: {"type":"hello","seq":42,"sessions":[...]}
 data: {"type":"session.spawn","session":"x","gen":1,"pid":123,"seq":43}
 data: {"type":"delta","session":"x","text":"...","seq":44}
 data: {"type":"thinking","session":"x","text":"...","seq":45}
-data: {"type":"done","session":"x","gen":1,"text":"...","reasoning":"","finish":"stop","error":"","seq":46}
+data: {"type":"done","session":"x","gen":1,"text":"...","reasoning":"","finish":"stop","error":"","usage":{...},"seq":46}
 data: {"type":"session.exit","session":"x","reason":"close|cli-exit","seq":47}
 : ping                     ← 20s 心跳
 ```
@@ -49,6 +49,7 @@ data: {"type":"session.exit","session":"x","reason":"close|cli-exit","seq":47}
   "images": [{"type":"image","data":"<base64>","mimeType":"image/png"}],
   "thinking": "high", "stream": true }
 ```
+- `usage`：`done` 里带 CLI 上报的真实用量（`{input,output,cacheRead,cacheWrite,reasoning,totalTokens}`），网关是否透传给 pi 由 `real_usage` 决定（见 docs/USAGE.md）
 - `gen`：网关上次收到的会话代号；和服务的 `gen` 不一致（进程被回收重拉）→ 服务改用 `history`
 - `messages` 也可代替 `prompt`（取最后一条 user 的内容），方便 OpenCode 风格调用方
 

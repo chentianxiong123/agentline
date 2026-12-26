@@ -85,3 +85,11 @@ const big='x'.repeat(150000);const msgs:any[]=[{role:'user',content:big},{role:'
 op.submit({messages:msgs} as any,'s9');await wait();
 const h=calls.filter(x=>x.url.endsWith('/prompt')).pop().body.history as string;
 assert.ok(h.length<=200000+30,'截到 200k 以内: '+h.length);assert.match(h,/更早的历史已省略/);assert.match(h,/tail$/)});
+
+/* ---- 真实用量透传（默认仍是假用量） ---- */
+const USAGE={input:10,output:3,cacheRead:5,cacheWrite:2,reasoning:1,totalTokens:21};
+test('real_usage:把 pi 的 usage 映射成 OpenAI 用量',async()=>{stubService([{type:'done',text:'ok',gen:1,usage:USAGE}]);
+const op=new RpcOperator({...cfg,real_usage:true});const rid=op.submit({messages:[{role:'user',content:'hi'}]} as any,'u1');await wait(40);
+const r:any=op.poll(rid);assert.deepEqual(r.usage,{prompt_tokens:17,completion_tokens:3,total_tokens:21,prompt_tokens_details:{cached_tokens:5},completion_tokens_details:{reasoning_tokens:1}})});
+test('不开 real_usage 时仍是假用量',async()=>{stubService([{type:'done',text:'ok',gen:1,usage:USAGE}]);
+const{op,rid}=mk();await wait(40);const r:any=op.poll(rid);assert.equal(r.usage,undefined,'假用量由 usage.ts 生成,operator 不填')});

@@ -80,6 +80,8 @@ function onEvent(s, ev) {
     const e = ev.assistantMessageEvent;
     if (e?.type === 'text_delta') { r.send({ type: 'delta', text: e.delta }); emit({ type: 'delta', session: s.sid, text: e.delta }) }
     else if (e?.type === 'thinking_delta') { r.send({ type: 'thinking', text: e.delta }); emit({ type: 'thinking', session: s.sid, text: e.delta }) }
+  } else if (ev.type === 'message_end') {
+    if (ev.message && ev.message.usage) s.usage = ev.message.usage;
   } else if (ev.type === 'agent_end' || ev.type === 'agent_settled') {
     const a = [...(ev.messages || [])].reverse().find(m => m?.role === 'assistant');
     const parts = Array.isArray(a?.content) ? a.content : [];
@@ -87,12 +89,14 @@ function onEvent(s, ev) {
     const reasoning = parts.filter(p => p.type === 'thinking' || p.type === 'reasoning').map(p => p.thinking ?? p.text).join('');
     r.done = true;
     if (!text && a?.errorMessage) return finish(s, { error: String(a.errorMessage) });
-    finish(s, { text, reasoning, finish: String(a?.stopReason || '') });
+    if (a && a.usage) s.usage = a.usage;
+    finish(s, { text, reasoning, finish: String(a?.stopReason || ''), usage: s.usage || null });
   }
 }
 function finish(s, out) {
   const r = s.req; s.req = null; s.busy = false; s.lastUsed = Date.now(); arm(s);
   try { r.end({ gen: s.gen, ...out }); } catch {}
+  s.usage = null;
   emit({ type: 'done', session: s.sid, gen: s.gen, text: out.text || '', reasoning: out.reasoning || '', finish: out.finish || '', error: out.error || '' });
 }
 function close(sid) {

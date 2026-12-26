@@ -9,6 +9,10 @@ import type {RpcRoute,Req,Resp} from './config.ts';
  *     结果回程 resolve,模型在同一轮继续
  * 地址/callback/额度全在 agentline.config.json,代码里不留死地址。 */
 type Slot={resolve:(s:string)=>void};
+/* pi 的 usage:{input,output,cacheRead,cacheWrite,reasoning,totalTokens} -> OpenAI 形状 */
+export function mapUsage(u:any){if(!u)return undefined;const inp=Number(u.input||0),cr=Number(u.cacheRead||0),cw=Number(u.cacheWrite||0),out=Number(u.output||0),rs=Number(u.reasoning||0);
+return{prompt_tokens:inp+cr+cw,completion_tokens:out,total_tokens:Number(u.totalTokens||(inp+cr+cw+out)),
+prompt_tokens_details:{cached_tokens:cr},completion_tokens_details:{reasoning_tokens:rs}}}
 export class RpcOperator{guard=false;cfg:RpcRoute;profile;
 done=new Map<string,Resp>();batch:unknown[]=[];pending=new Map<string,Slot>();pendingSid=new Map<string,string>();batchT=0;expected=0;
 sessions=new SessionStore();alias=new Map<string,string>();curRid=new Map<string,string>();gen=new Map<string,number>();
@@ -55,7 +59,8 @@ if(j.gen!==undefined)this.gen.set(sid,Number(j.gen));
 if(j.type==='delta')this.textPartial.set(rid,(this.textPartial.get(rid)||'')+String(j.text||''));
 else if(j.type==='thinking')this.reasoning.set(rid,(this.reasoning.get(rid)||'')+String(j.text||''));
 else if(j.type==='done'){const text=String(j.text||this.textPartial.get(rid)||''),reasoning=String(j.reasoning||this.reasoning.get(rid)||'');
-this.done.set(fin(),j.error?{content:'',error:{message:String(j.error),code:'freepi_error'}}:{content:text,reasoning_content:(reasoning&&reasoning!==text)?reasoning:undefined,...(j.finish?{finish:String(j.finish)}:{})})}}}}
+const u=this.cfg.real_usage?mapUsage(j.usage):undefined;
+this.done.set(fin(),j.error?{content:'',error:{message:String(j.error),code:'freepi_error'}}:{content:text,reasoning_content:(reasoning&&reasoning!==text)?reasoning:undefined,...(u?{usage:u}:{}),...(j.finish?{finish:String(j.finish)}:{})})}}}}
 catch(e){this.done.set(fin(),{content:'',error:{message:'rpc_service: '+String((e as Error).message||e),code:'freepi_error'}})}}
 /* ---------- 工具回调(网关 /tool-call 调用) ---------- */
 toolCall(name:string,args:unknown,sessionID?:string){return new Promise<string>((resolve,reject)=>{

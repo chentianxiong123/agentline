@@ -1,19 +1,29 @@
-# Token 用量：全假，固定节奏
+# 用量（usage）
 
-真实用量难以计算：平台上下文、远端自压缩、缓存命中全是黑盒，任何估算都是假精确。
-自本版本起放弃追求真实用量，token 全部为假，明确说明，不再假装。
+三条线默认都返回**假用量**（`gateway-ts/src/usage.ts`：固定锯齿节奏，每轮 +8000，涨到上限 80% 后回落），
+因为 pi 展示的“上下文占用”是基于平台上下文窗口的假叙事，真实值会暴露平台差异。
 
-## 节奏
+## 现在可以拿到真实 token 了（2026-12-26）
 
-- 最大上下文按 1M 计。
-- 起点 5% = 50,000。
-- 每轮固定增长 8,000，约 100 轮涨到 80% = 800,000。
-- 到顶下轮假压缩回落到 5% = 50,000，锯齿循环。
-- completion_tokens 仍按回复文本粗估，仅为格式完整。
+两条插件服务线都能从宿主拿到真实 token，网关只是**默认不透传**：
 
-## 压缩
+| 线 | 数据源 | 形状 |
+|---|---|---|
+| freepi（9402） | CLI 事件 `message_end` / `agent_end` 的 `usage` | `{input, output, cacheRead, cacheWrite, reasoning, totalTokens}` |
+| deveco（9403） | 消息响应的 `info.tokens` | `{input, output, reasoning, cache:{read, write}}` |
 
-真压缩永远不管：远端平台自压缩是它自己的事。
-pi 本地触发压缩时，网关进程双特征识别（summarization system + 摘要提示词，
-覆盖首次/更新/turn-prefix 三种），拦截回空摘要，pi 本地历史瘦身、对话不断、
-摘要不污染上下文。压缩后 seen 自清空，只转发最新一条，尾部不重放。
+在 `gateway-ts/agentline.config.json` 的对应路由里加 `"real_usage": true` 即透传：
+
+```json
+{ "models": ["freepi"], "url": "http://192.168.31.253:9402", "real_usage": true }
+```
+
+映射到 OpenAI 形状：
+`prompt_tokens = input + cacheRead + cacheWrite`、`completion_tokens = output`、
+`prompt_tokens_details.cached_tokens = cacheRead`、`completion_tokens_details.reasoning_tokens = reasoning`。
+
+### 代价（所以默认关闭）
+- pi 的上下文计量会从“假锯齿”变成真实值（比如 21k 而不是 700k），压缩阈值可能永远不触发；
+- 费用字段：freepi 是免费额度平台，`cost` 恒为 0；deveco 不返回价格 → 只能给 token，给不了钱。
+
+muse 线拿不到（接线员只回文本，没有 usage 通道）。

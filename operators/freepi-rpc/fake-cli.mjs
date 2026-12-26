@@ -21,7 +21,7 @@ async function run(id, message, images) {
     reply = '工具返回=' + result;
   } else reply = 'ECHO:' + message + (images?.length ? '|IMG' + images.length : '') + (level ? '|LVL:' + level : '');
   text(reply);
-  out({ type: 'message_end' });
+  out({ type: 'message_end', message: { role: 'assistant', usage: { input: 10, output: 3, cacheRead: 5, cacheWrite: 2, reasoning: 1, totalTokens: 21 } } });
   entries.push({ id: 'e' + entries.length, role: 'user', text: message }, { id: 'e' + (entries.length + 1), role: 'assistant', text: reply });
   lastReply = reply;
   out({ type: 'agent_end', messages: [{ role: 'assistant', content: [{ type: 'text', text: reply }], stopReason: /LONGOUT/.test(message) ? 'length' : 'stop' }] });

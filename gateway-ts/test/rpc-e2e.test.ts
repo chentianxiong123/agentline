@@ -17,7 +17,7 @@ const {createServer}=await import('../src/server.ts');
 const {resetRoutes,route}=await import('../src/operators.ts');
 const gw=createServer();await new Promise<void>(r=>gw.listen(0,'127.0.0.1',r));
 const base='http://127.0.0.1:'+(gw.address() as any).port;
-resetRoutes({rpc:[{models:['freepi'],url:SVC,callback:`${base}/tool-call`,platform_tokens:1000}]});
+resetRoutes({rpc:[{models:['freepi'],url:SVC,callback:`${base}/tool-call`,platform_tokens:1000,real_usage:true}]});
 const TOOLS=[{type:'function',function:{name:'bash',description:'client bash',parameters:{type:'object',properties:{command:{type:'string'}}}}}];
 const post=(sid:string,body:any)=>fetch(base+'/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json','x-session-id':sid,authorization:'Bearer 123456'},body:JSON.stringify({model:'freepi',stream:true,tools:TOOLS,...body})});
 async function read(res:Response){let txt='',rea='';const tcs:any[]=[];const dec=new TextDecoder();let buf='';
@@ -123,3 +123,7 @@ const leaf=all.entries[0].id;
 const inc:any=await (await S('/session/inc1/message?since='+leaf)).json();assert.equal(inc.entries.length,1,'since 之后应只剩 1 条')});
 test('POST /session/:id/thinking 设思考档,非法值 400',async()=>{const ok:any=await (await S('/session/inc1/thinking',{method:'POST',body:JSON.stringify({level:'high'})})).json();
 assert.equal(ok.thinking,'high');const bad=await S('/session/inc1/thinking',{method:'POST',body:JSON.stringify({level:'nope'})});assert.equal(bad.status,400)});
+
+/* ---- 真实用量:服务端从 CLI 的 message_end 取 usage,网关映射成 OpenAI ---- */
+test('非流式响应带真实 usage(real_usage=true)',async()=>{const r=await fetch(base+'/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json','x-session-id':'usg','authorization':'Bearer 123456'},body:JSON.stringify({model:'freepi',stream:false,messages:[{role:'user',content:'usage please'}]})});
+const j:any=await r.json();assert.equal(j.usage.prompt_tokens,17,'input10+cacheRead5+cacheWrite2');assert.equal(j.usage.completion_tokens,3);assert.equal(j.usage.prompt_tokens_details.cached_tokens,5);assert.equal(j.usage.completion_tokens_details.reasoning_tokens,1)});
