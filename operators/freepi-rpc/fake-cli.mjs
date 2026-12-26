@@ -15,7 +15,7 @@ async function run(id, message, images) {
     text('想用工具。');
     let result;
     try {
-      const r = await fetch(callback, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: m[1], arguments: JSON.parse(m[2]) }) });
+      const r = await fetch(callback, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(process.env.AGENTLINE_TOKEN ? { authorization: 'Bearer ' + process.env.AGENTLINE_TOKEN } : {}) }, body: JSON.stringify({ name: m[1], arguments: JSON.parse(m[2]) }) });
       result = String((await r.json()).result ?? '');
     } catch (e) { result = 'ERR:' + e.message; }
     reply = '工具返回=' + result;

@@ -13,8 +13,9 @@ async function handle(req:http.IncomingMessage,res:http.ServerResponse){const p=
 if(req.method==='GET'&&(p==='/v1/models'||p==='/models')){if(!auth(req))return json(res,401,{error:{message:'unauthorized'}});
 return json(res,200,{object:'list',data:[...new Set([...operators.ROUTES.keys(),...routes.keys()])].filter(id=>id!=='*').map(id=>({id,object:'model',owned_by:'agentline'}))})}
 if(req.method==='GET'&&p==='/healthz')return json(res,200,{ok:true,sha:process.env.AGENTLINE_SHA||'unknown',uptime:Math.round(process.uptime())});
-if(req.method==='POST'&&p==='/tool-call'){/* 工具回调(局域网):rpc 服务/插件带 ?s=,deveco 带 token;chat 端点仍鉴权 */const b=await body(req);
-const ops=[...new Set(operators.ROUTES.values())];const qs=(req.url.split('?')[1]||'');const qsid=new URLSearchParams(qs).get('s')||String(b.sessionID||'');/* 回调带 ?s=<网关session> 或 sessionID,按它精确路由 */const op=(qsid?ops.find(o=>typeof (o as any).ownsSession==='function'&&(o as any).ownsSession(qsid)):undefined)||ops.find(o=>o.toolCall);if(op?.toolCall){const r=await op.toolCall(String(b.name),b.arguments||{},b.sessionID);return json(res,200,{result:r})}
+if(req.method==='POST'&&p==='/tool-call'){/* 工具回调(局域网):必须带网关 token,否则任何人都能让 pi 执行命令 */if(!auth(req))return json(res,401,{error:{message:'unauthorized',type:'unauthorized'}});const b=await body(req);
+const ops=[...new Set(operators.ROUTES.values())];const qs=(req.url.split('?')[1]||'');const qsid=new URLSearchParams(qs).get('s')||String(b.sessionID||'');/* 回调带 ?s=<网关session> 或 sessionID,按它精确路由 *//* 必须能对上具体会话才处理:否则伪造/过期的回调会挂 300s 占槽 */
+const op=qsid?ops.find(o=>typeof (o as any).ownsSession==='function'&&(o as any).ownsSession(qsid)):undefined;if(op?.toolCall){const r=await op.toolCall(String(b.name),b.arguments||{},b.sessionID);return json(res,200,{result:r})}
 return json(res,404,{error:{message:'no operator with toolCall'}})}
 if(req.method!=='POST'||!(p==='/v1/chat/completions'||p==='/chat/completions'))return json(res,404,{error:{message:'not found'}});
 if(!auth(req))return json(res,401,{error:{message:'unauthorized'}});

@@ -15,6 +15,10 @@
 | 6 | 采样参数透传（temperature/max_tokens…） | pi RPC 的 `prompt` 命令没有这些字段；会话级设置会污染其它会话，不做 |
 | 7 | freepi 上游 4 会话上限 | 账号级限制；已用 `idle_min` + LRU 踢人缓解，堵住要等 30 分钟 |
 
+## 安全/运维已补（2026-12-26）
+- `/tool-call` 强制 token（之前局域网内任何人伪造回调就能让 pi 执行命令）；且必须能对上具体会话，否则立即 404（不再挂 300s）
+- 华为机巡检扩到 **9402 + 9403**（deveco serve 之前挂了不会自动拉起），日志轮转覆盖 deveco.log
+
 ## 已完成（本轮）
 - 端口统一 94xx（9400 网关 / 9402 freepi / 9403 deveco；9401 muse 待切）
 - 网关进程 + 插件服务进程术语与文档（TERMS/PORTS/RPC-SERVICE-API）

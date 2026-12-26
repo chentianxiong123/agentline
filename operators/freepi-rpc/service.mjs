@@ -38,7 +38,7 @@ const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
 const json = (res, code, o) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
 
 function spawnCli(s) {
-  const p = spawn(CLI, CLI_ARGS, { cwd: CWD, stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, FREEPI_RPC: '1', FREEPI_NO_LOOP_GUARD: '1' } });
+  const p = spawn(CLI, CLI_ARGS, { cwd: CWD, stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, FREEPI_RPC: '1', FREEPI_NO_LOOP_GUARD: '1', ...(TOKEN ? { AGENTLINE_TOKEN: TOKEN } : {}) } });
   p.stderr.on('data', d => log('cli-stderr', s.sid, String(d).slice(0, 160)));
   p.stdout.on('data', d => {
     s.buf += d; let i;
