@@ -17,7 +17,7 @@ export class RpcOperator{guard=false;cfg:RpcRoute;profile;
 done=new Map<string,Resp>();batch:unknown[]=[];pending=new Map<string,Slot>();pendingSid=new Map<string,string>();batchT=0;expected=0;
 sessions=new SessionStore();alias=new Map<string,string>();curRid=new Map<string,string>();gen=new Map<string,number>();
 textPartial=new Map<string,string>();reasoning=new Map<string,string>();
-constructor(cfg:RpcRoute){this.cfg=cfg;this.profile={platform_tokens:cfg.platform_tokens??12000,growth:true}}
+constructor(cfg:RpcRoute){this.cfg=cfg;this.profile={platform_tokens:cfg.platform_tokens??12000,growth:true,mode:cfg.usage_mode||'fake'}}
 partial(rid:string){return this.textPartial.get(rid)||''}
 partialReasoning(rid:string){return this.reasoning.get(rid)||''}
 finalRid(rid:string){return this.alias.get(rid)||rid}

@@ -1,6 +1,13 @@
 # 用量（usage）
 
-三条线默认都返回**假用量**（`gateway-ts/src/usage.ts`：固定锯齿节奏，每轮 +8000，涨到上限 80% 后回落），
+**当前线上配置（2026-12-26）**：
+| 线 | 模式 | 说明 |
+|---|---|---|
+| freepi（9402） | `real_usage: true` → **真实 token** | CLI 的 `message_end`/`agent_end` 上报 |
+| deveco（9403） | `real_usage: true` → **真实 token** | `info.tokens`（含 cache/read/write/reasoning） |
+| muse（8317，VM） | **假锯齿**（VM 上是旧代码） | 等 VM 可达后改成 `usage_mode: estimate`（文本估算），**真实值永远拿不到** |
+
+三条线原本默认都返回**假用量**（`gateway-ts/src/usage.ts`：固定锯齿节奏，每轮 +8000，涨到上限 80% 后回落），
 因为 pi 展示的“上下文占用”是基于平台上下文窗口的假叙事，真实值会暴露平台差异。
 
 ## 现在可以拿到真实 token 了（2026-12-26）
@@ -26,4 +33,12 @@
 - pi 的上下文计量会从“假锯齿”变成真实值（比如 21k 而不是 700k），压缩阈值可能永远不触发；
 - 费用字段：freepi 是免费额度平台，`cost` 恒为 0；deveco 不返回价格 → 只能给 token，给不了钱。
 
-muse 线拿不到（接线员只回文本，没有 usage 通道）。
+## muse 为什么永远拿不到真实值
+
+接线员是远端 agent，队列协议只传文本（`req.json` / `resp.json`），没有任何 usage 字段；
+它的模型调用发生在 muse 平台侧，用量只在 muse 自己的面板里。所以 muse 只能估算：
+
+- `usage_mode: "estimate"`：用网关手上的请求文本 + 回复文本估算（`chars/4` + CJK 计数，见 `usage.ts` 的 `est()`），可复现、不随机
+- 现在 muse 是**转发**给 VM 的网关（旧代码，假锯齿）；要升级成估算，要么把 VM 上那份代码换掉，要么让 9400 覆盖上游返回的 usage（需改写 SSE 末帧，暂时不做）
+
+**结论**：muse = 估算；freepi/deveco = 真实。

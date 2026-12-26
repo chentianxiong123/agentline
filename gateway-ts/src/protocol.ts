@@ -1,6 +1,10 @@
-import {MODEL,type Req,type Resp} from './config.ts'; import {usage,type Profile} from './usage.ts';
+import {MODEL,type Req,type Resp} from './config.ts'; import {usage,estimateUsage,type Profile} from './usage.ts';
 const now=()=>Math.floor(Date.now()/1000);
-function u(req:Req,resp:Resp,profile?:Profile){return resp.usage||usage(req,resp.content||'',resp.rounds||2,JSON.stringify(resp.tool_calls||'')+String(resp.reasoning_content||''),profile)}
+function u(req:Req,resp:Resp,profile?:Profile){
+ if(resp.usage)return resp.usage;                                  // 宿主透传(real_usage)
+ const extra=JSON.stringify(resp.tool_calls||'')+String(resp.reasoning_content||'');
+ if(profile&&profile.mode==='estimate')return estimateUsage(req,resp.content||'',extra);   // 估算
+ return usage(req,resp.content||'',resp.rounds||2,extra,profile)}
 export function completion(rid:string,req:Req,resp:Resp,profile?:Profile){
 const msg:Record<string,unknown>={role:'assistant',content:resp.content||''};
 if(resp.reasoning_content)msg.reasoning_content=resp.reasoning_content;

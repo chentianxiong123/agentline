@@ -1,20 +1,29 @@
 {
-  "_readme": "网关配置(单进程跑所有本地线)。rpc: 华为机 CLI 池服务;deveco: 直连 deveco serve(9403),回调走本网关。models 里写了的模型就地跑 operator,其余按 AGENTLINE_ROUTES 转发(muse)。改完重启网关生效。",
+  "_readme": "网关配置(单进程跑所有本地线)。rpc: 华为机 CLI 池服务;deveco: 直连 deveco serve(9403),回调走本网关。models 里写了的模型就地跑 operator,其余按 AGENTLINE_ROUTES 转发(muse)。real_usage=true 时透传宿主真实 token 用量;没有 usage 通道的线可用 usage_mode=estimate 估算。改完重启网关生效。",
   "rpc": [
     {
-      "models": ["agentline/freepi-rpc", "freepi", "agentline/deepseek-v4-flash", "agentline/deepseek-v4.1-flash-1214"],
+      "models": [
+        "agentline/freepi-rpc",
+        "freepi",
+        "agentline/deepseek-v4-flash",
+        "agentline/deepseek-v4.1-flash-1214"
+      ],
       "url": "http://192.168.31.253:9402",
       "callback": "http://192.168.31.213:9400/tool-call",
-      "platform_tokens": 12000
+      "platform_tokens": 12000,
+      "real_usage": true
     }
   ],
   "deveco": [
     {
-      "models": ["agentline/DeepSeek-V4.1-Flash-1017"],
+      "models": [
+        "agentline/DeepSeek-V4.1-Flash-1017"
+      ],
       "url": "http://192.168.31.253:9403",
       "callback": "http://192.168.31.213:9400/tool-call",
       "token": "123456",
-      "agent": "agentline"
+      "agent": "agentline",
+      "real_usage": true
     }
   ]
 }

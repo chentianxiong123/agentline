@@ -14,8 +14,8 @@ export const IMGDIR=path.join(HOME,'images');
 // 一切皆配置:代码同级 agentline.config.json,不新增环境变量。
 /* 默认代码同级 agentline.config.json;部署/测试可用 AGENTLINE_CONFIG 指另一份(只指位置,值仍在文件里) */
 export const CONFIGF=process.env.AGENTLINE_CONFIG||path.join(path.dirname(fileURLToPath(import.meta.url)),'..','agentline.config.json');
-export type RpcRoute={models:string[];url:string;callback?:string;platform_tokens?:number;real_usage?:boolean};
-export type DevecoRoute={models:string[];url:string;callback?:string;token?:string;agent?:string;real_usage?:boolean};
+export type RpcRoute={models:string[];url:string;callback?:string;platform_tokens?:number;real_usage?:boolean;usage_mode?:'fake'|'estimate'};
+export type DevecoRoute={models:string[];url:string;callback?:string;token?:string;agent?:string;real_usage?:boolean;usage_mode?:'fake'|'estimate'};
 export type Config={rpc:RpcRoute[];deveco?:DevecoRoute[]};
 export function loadConfig(f=CONFIGF):Config{try{const j=JSON.parse(fs.readFileSync(f,'utf8'));return{rpc:Array.isArray(j.rpc)?j.rpc:[],deveco:Array.isArray(j.deveco)?j.deveco:[]}}catch{return{rpc:[]}}}
 export type Msg={role:string;content?:unknown;[k:string]:unknown};
