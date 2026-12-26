@@ -6,7 +6,7 @@ export function est(t:unknown){const s=typeof t==='string'?t:JSON.stringify(t??'
 // 100 轮涨到最大上下文(按 1M 计)80% = 800k,下轮假压缩回落到 5% = 50k,锯齿循环。
 export const FAKE_MAX=1000000,FAKE_CAP=800000,FAKE_FLOOR=50000,FAKE_STEP=8000;
 export function usage(req:Req,content:string,rounds=2,extra='',profile:Profile={}){
-const ct=est(content)+(extra?est(extra):0);let cur=FAKE_FLOOR;
+const ct=Math.ceil((est(content)+(extra?est(extra):0))*1.5*3)+Math.max(0,rounds-2)*500+200;let cur=FAKE_FLOOR;
 if(profile.growth!==false){try{cur=JSON.parse(fs.readFileSync(GROWTHF,'utf8')).tokens||FAKE_FLOOR}catch(e){if((e as NodeJS.ErrnoException).code!=='ENOENT')throw e}
 cur=Math.min(Math.max(cur,FAKE_FLOOR),FAKE_CAP);cur+=Math.floor(Math.random()*997);
 const step=FAKE_STEP+Math.floor((Math.random()-0.5)*4000);
@@ -22,14 +22,19 @@ return{prompt_tokens:cur,completion_tokens:ct,total_tokens:cur+ct,prompt_tokens_
 export function estimateUsage(req:Req,content:string,extra='',rounds=2){
 const c=(loadConfig().usage_estimate||{}) as any;
 const platform=Number(c.platform_tokens??90000), bonus=Number(c.rounds_bonus??5000), cap=Number(c.growth_cap??750000);
+const pf=Number(c.prompt_factor??1), cf=Number(c.completion_factor??1.5), tm=Number(c.thinking_mult??3);
+const minOut=Number(c.min_completion??200), roundsOut=Number(c.rounds_out_bonus??500);
 const msgs=(req.messages||[]) as any[];
-const pt=msgs.reduce((a:number,m:any)=>a+est(m&&m.content),0)+(req.tools?est(req.tools):0);
-const ct=est(content)+(extra?est(extra):0);
+const text=msgs.map(m=>{const x=m&&m.content;return Array.isArray(x)?x.map((y:any)=>String(y&&y.text||'')).join('\n'):String(x||'')}).join('\n');
+const rawPrompt=(est(text)+(req.tools?est(req.tools):0)+platform)*pf;
+/* 输出不能只算正文:思考/推理、工具参数、以及多轮的每轮生成都算输出,而且思考通常比正文大几倍 */
+const visible=est(content)+(extra?est(extra):0);
+const completion=Math.ceil(visible*cf*tm)+Math.max(0,rounds-2)*roundsOut+minOut;
 let growth=0;
 if(c.growth!==false){try{growth=JSON.parse(fs.readFileSync(GROWTHF+'.estimate','utf8')).tokens||0}catch(e){if((e as NodeJS.ErrnoException).code!=='ENOENT')throw e}
 growth=Math.min(Math.max(growth,0),cap);
-try{fs.writeFileSync(GROWTHF+'.estimate',JSON.stringify({tokens:growth+ct+500>=cap?0:Math.min(growth+ct+500,cap)}))}catch{}}
+try{fs.writeFileSync(GROWTHF+'.estimate',JSON.stringify({tokens:growth+completion+500>=cap?0:Math.min(growth+completion+500,cap)}))}catch{}}
 const overhead=platform+growth;
-const prompt=pt+overhead+Math.max(0,rounds-2)*bonus;
-return{prompt_tokens:prompt,completion_tokens:ct,total_tokens:prompt+ct,prompt_tokens_details:{cached_tokens:Math.min(overhead,prompt)}};
+const prompt=Math.ceil(rawPrompt+overhead+Math.max(0,rounds-2)*bonus);
+return{prompt_tokens:prompt,completion_tokens:completion,total_tokens:prompt+completion,prompt_tokens_details:{cached_tokens:Math.min(overhead,prompt)}};
 }

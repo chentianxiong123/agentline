@@ -38,19 +38,25 @@
 muse 那种“烧 token 极高、又什么都不回传”的线，纯文本估算一定偏小。所以沿用 12-20 的公式：
 
 ```
-pt       = Σ est(messages) + est(tools)
-ct       = est(回复正文) + est(思考/工具参数)
-growth  += ct + 500        （累积，封顶 growth_cap，到顶清零假装压缩）
-overhead = platform_tokens + growth
-prompt   = pt + overhead + max(0, rounds-2) × rounds_bonus
-total    = prompt + ct     （OpenAI 协议：total = prompt + completion）
-cached   = overhead        （且 cached <= prompt）
+prompt = (Σ est(messages) + est(tools) + platform_tokens) × prompt_factor
+       + platform_tokens + growth + max(0, rounds-2) × rounds_bonus
+completion = (est(正文) + est(思考) + est(工具参数)) × completion_factor × thinking_mult
+           + max(0, rounds-2) × rounds_out_bonus + min_completion
+growth += completion + 500   （累积，封顶 growth_cap，到顶清零假装压缩）
+total  = prompt + completion （OpenAI 协议：total = prompt + completion）
+cached = platform_tokens + growth（且 <= prompt）
 ```
+
+**输出绝不能只算正文**：思考（thinking）通常比可见正文大好几倍，工具参数也算输出，
+多轮任务里每一轮都会再生成一份 —— 所以 `completion_factor(1.5) × thinking_mult(3)` 再加保底
+`min_completion(200)` 和多轮加成 `rounds_out_bonus(500)`。短回复（如“收到”）也会算出 ~200 token，
+而不是 1。
 
 `agentline.config.json`：
 
 ```json
-"usage_estimate": { "platform_tokens": 90000, "rounds_bonus": 5000, "growth_cap": 750000, "growth": true }
+"usage_estimate": { "platform_tokens": 90000, "rounds_bonus": 5000, "growth_cap": 750000, "growth": true,
+                    "completion_factor": 1.5, "thinking_mult": 3, "min_completion": 200, "rounds_out_bonus": 500 }
 ```
 
 - `platform_tokens=90000`：接线员那边的隐藏上下文（system/技能/环境块）

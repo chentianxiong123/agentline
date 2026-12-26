@@ -1,5 +1,5 @@
 {
-  "_readme": "网关配置(单进程跑所有本地线)。rpc: 华为机 CLI 池服务;deveco: 直连 deveco serve(9403),回调走本网关。models 里写了的模型就地跑 operator,其余按 AGENTLINE_ROUTES 转发(muse)。real_usage=true 时透传宿主真实 token;没有 usage 通道的线用 usage_mode=estimate 或 forward_usage=estimate,估算沿用 12-20 版公式(文本+tools+平台开销+growth 累积,可配)。所有 usage 都满足 OpenAI:total=prompt+completion。改完重启网关生效。",
+  "_readme": "网关配置。rpc/deveco 用 real_usage 透传宿主真实 token;没有 usage 通道的线(muse)用 usage_estimate 估算:prompt=文本+tools+platform+growth;completion=(正文+思考+工具参数)*completion_factor*thinking_mult+多轮加成+保底——输出必须含思考,不能只算正文。所有 usage 满足 OpenAI:total=prompt+completion。改完重启生效。",
   "rpc": [
     {
       "models": [
@@ -31,6 +31,10 @@
     "platform_tokens": 90000,
     "rounds_bonus": 5000,
     "growth_cap": 750000,
-    "growth": true
+    "growth": true,
+    "completion_factor": 1.5,
+    "thinking_mult": 3,
+    "min_completion": 200,
+    "rounds_out_bonus": 500
   }
 }
