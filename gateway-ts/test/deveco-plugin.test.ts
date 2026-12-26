@@ -30,3 +30,4 @@ assert.equal(calls[0].url,'http://gw:8329/tool-call?s=L')});
 test('system.transform 读不到文件不抛错',async()=>{const api:any=await load();const out:any={system:['x']};
 await api['experimental.chat.system.transform']({},out);assert.ok(Array.isArray(out.system))});
 test('permission.ask 一律放行',async()=>{const api:any=await load();const out:any={};await api['permission.ask']({},out);assert.equal(out.status,'allow')});
+

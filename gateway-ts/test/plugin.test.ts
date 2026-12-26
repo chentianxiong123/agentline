@@ -73,3 +73,18 @@ test('工具清单变化才重注册,同名不重复', async () => {
   await pi.commands['agentline-setup'].handler(JSON.stringify({ tools: [...TOOLS, { type: 'function', function: { name: 'read' } }] }));
   assert.equal(reg, 2);
 });
+
+/* freepi 插件:只在 RPC 模式生效(TUI 模式代码已删) */
+test('非 RPC 模式什么都不装', async () => {
+  delete process.env.FREEPI_RPC;
+  const mod = await import('../../operators/freepi-rpc/plugin/agentline.js?' + Date.now());
+  const pi = fakePi(); const r = mod.default(pi);
+  assert.equal(r, undefined); assert.deepEqual(Object.keys(pi.commands), []); assert.deepEqual(Object.keys(pi.tools), []);
+});
+test('RPC 模式只注册两个命令、加载时不设 activeTools', async () => {
+  process.env.FREEPI_RPC = '1';
+  const mod = await import('../../operators/freepi-rpc/plugin/agentline.js?' + Date.now());
+  const pi = fakePi(); mod.default(pi);
+  assert.deepEqual(Object.keys(pi.commands).sort(), ['agentline-session', 'agentline-setup']);
+  assert.equal(pi.active, null);
+});
