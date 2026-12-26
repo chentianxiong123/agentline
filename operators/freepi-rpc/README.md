@@ -3,7 +3,7 @@
 网关不再 ssh 起进程。华为机上跑一个常驻服务 `service.mjs`，它管 free-pi-cli 进程池：
 
 ```
-pi → new-api → meilan 9400 单网关(RpcOperator) ──HTTP/SSE──▶ 华为机 :9402 服务 ──stdin/stdout JSON──▶ free-pi-cli × N
+pi → new-api → meilan 9400 网关进程(RpcOperator) ──HTTP/SSE──▶ 华为机 :9402 服务 ──stdin/stdout JSON──▶ free-pi-cli × N
                                                                   │
      客户端工具回环：服务里插件的代理工具 ──POST──▶ 9400 /tool-call?s=<session> ──▶ pi 在客户端执行
 ```
@@ -49,7 +49,7 @@ gateway-ts/agentline.config.json → rpc[0].url = http://192.168.31.253:9402
 - `gateway-ts/test/plugin.test.ts`：假 pi 对象跑插件本体
 - `gateway-ts/test/rpc.test.ts`：假服务（SSE 打桩）验网关侧协议
 - `gateway-ts/test/rpc-e2e.test.ts`：**真服务 + 真网关 + `fake-cli.mjs`**（严格 pi RPC 协议），覆盖工具回环、槽位 LRU 踢人、图片 inline、`/status`、`stream:false`
-- `gateway-ts/test/rpc-chain.test.ts`：**整链**（客户端网关 → freepi 网关 → 服务 → 假 CLI），覆盖按 model 分发/工具回环/未知模型 400
+- `gateway-ts/test/rpc-chain.test.ts`：**整链**（网关进程 → 插件服务·freepi → 服务 → 假 CLI），覆盖按 model 分发/工具回环/未知模型 400
 
 ## 图片
 

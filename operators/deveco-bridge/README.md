@@ -1,6 +1,6 @@
 # DevEco bridge 部署
 
-拓扑(2026-12-26 合并后): pi -> new-api -> **单网关 9400**(剥增量+按 model 分发,DevecoOperator 带 agent=agentline) -> 华为机 deveco serve 127.0.0.1:9403(直连,桥 8319 已删)。
+拓扑(2026-12-26 合并后): pi -> new-api -> **网关进程 9400**(剥增量+按 model 分发,DevecoOperator 带 agent=agentline) -> 华为机 deveco serve 127.0.0.1:9403(直连,桥 8319 已删)。
 
 工具回调地址(2026-12-26):网关把 `[agentline-callback] http://<网关>/tool-call?s=<网关session>` 作为一个 part 塞进消息,
 插件在 `experimental.chat.messages.transform` 里摘掉(模型看不到)并按 session 记住,工具 execute 时回调该地址。

@@ -7,13 +7,13 @@
 - supervisor.sh 30 秒巡检自恢复;recover.sh 一键恢复;watchdog.py 哨兵事件驱动
 - 服务二进制全在 home(~/opt),不靠 apt/systemd
 
-## meilan 客户端网关
+## meilan 网关进程
 - /opt/agentline-gateway 代码 + seen.json 落盘(AGENTLINE_SEEN_FILE)
 - 进程手动 setsid 启动,重启需重拉(无保活)
 
 ## ryzen
 - 源码 /mnt/shared/agentline,GitHub mybilibili-project/agentline 同步
-- freepi网关手动 nohup 无保活(待拍板 systemd)
+- 插件服务·freepi手动 nohup 无保活(待拍板 systemd)
 
 ## 不持久/会丢的
 - VM 进程(wait-req/网关)换机全死,靠 supervisor+哨兵+接线员重挂恢复

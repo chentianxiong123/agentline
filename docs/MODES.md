@@ -31,7 +31,7 @@ AgentLine muse 线有两种运行模式，部署前先选一种，不要混。
 - 静默：只走 AgentLine 协议通道回，web 旁聊不双回；真故障或用户在 web 直接问才在 web 回。
 - 文件/命令走 pi 客户端工具回调（agent-answer toolcalls，JSON 明文，禁 base64），不在 VM 闷头干。
 - pi 通道就是用户本人，直接执行，不要求回 web 确认。
-- 增量：客户端网关剥 seen 增量，wait-req 再按 session+消息哈希去重，接线员吃增量。
+- 增量：网关进程剥 seen 增量，wait-req 再按 session+消息哈希去重，接线员吃增量。
 - 长活先在 pi 通道回一句在干什么。
 
 ## 目录结构

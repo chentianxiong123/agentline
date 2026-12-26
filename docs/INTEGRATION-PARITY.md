@@ -54,6 +54,6 @@
 - `gateway-ts/test/rpc-e2e.test.ts`：**真网关** + `operators/freepi-rpc/fake-cli.mjs`（严格按 pi RPC 协议说话），覆盖
   setup 注入 → prompt → `/tool-call?s=` → tool_calls 下发 → 结果回程 → 同轮收尾
 - 配置里 `ssh: ""` 即本地起进程（不用 ssh、不用 free-pi），集成测试就是这么跑的
-- `gateway-ts/test/rpc-chain.test.ts`：**合并后拓扑**（单网关：本地模型→服务→假 CLI；非本地模型→按路由转发），
+- `gateway-ts/test/rpc-chain.test.ts`：**合并后拓扑**（网关进程：本地模型→服务→假 CLI；非本地模型→按路由转发），
   覆盖按 model 分发、工具回环、未知模型 400、`/v1/models` 列路由名
 - 想用真模型自测：让 fake-cli 调 new-api 的 `agnes/agnes-3.0-flash`（自己的额度，不占 Freepi 槽位）

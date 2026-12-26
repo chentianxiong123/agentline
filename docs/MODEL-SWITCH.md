@@ -12,7 +12,7 @@
 
 模型跟随会话，不改启动参数、不重启进程：
 
-1. 客户端网关按 x-session-id 记每会话当前 model，seen 按 session+model 分键。
+1. 网关进程按 x-session-id 记每会话当前 model，seen 按 session+model 分键。
 2. pi 切 model 名，请求到 9400 按名路由到对应线。
 3. freepi 桥 /prompt 带 model 字段，插件调 free-pi setModel 切模型。
 4. 切线首包整包全量历史发新线建上下文，切回原线增量继续，上下文不丢。
