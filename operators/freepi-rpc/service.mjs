@@ -165,11 +165,19 @@ async function handle(req, res) {
       }
       if (req.method === 'GET' && sub === 'message') {
         if (q.get('last') || b.last) return json(res, 200, await rpc(s, { type: 'get_last_assistant_text' }));
-        return json(res, 200, await rpc(s, { type: 'get_entries' }));
+        const since = q.get('since') || b.since;
+        return json(res, 200, await rpc(s, since ? { type: 'get_entries', since: String(since) } : { type: 'get_entries' }));
       }
       if (req.method === 'GET' && sub === 'stats') return json(res, 200, await rpc(s, { type: 'get_session_stats' }));
       if (req.method === 'DELETE' && !sub) { close(sid); return json(res, 200, { ok: true, session: sid }); }
       if (req.method === 'POST' && sub === 'abort') { write(s, { type: 'abort' }); return json(res, 200, { ok: true }); }
+      if (req.method === 'POST' && sub === 'thinking') {
+        const level = String(b.level || '');
+        const LEVELS = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
+        if (!LEVELS.includes(level)) return json(res, 400, { error: 'bad level: ' + level, levels: LEVELS });
+        write(s, { id: 'th-' + sid, type: 'set_thinking_level', level }); s.thinking = level;
+        return json(res, 200, { ok: true, thinking: level });
+      }
       if (req.method === 'POST' && sub === 'compact') return json(res, 200, await rpc(s, { type: 'compact', customInstructions: b.customInstructions }, 120000));
       return json(res, 404, { error: 'no such session sub-resource: ' + sub });
     } catch (e) { return json(res, 502, { error: String(e.message || e) }); }

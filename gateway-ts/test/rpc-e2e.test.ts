@@ -114,3 +114,12 @@ assert.equal(c.session,'ab1');
 const a=await S('/session/ab1/abort',{method:'POST'});assert.equal(a.status,200);assert.equal((await a.json() as any).ok,true);
 const d=await S('/session/ab1',{method:'DELETE'});assert.equal(d.status,200);
 assert.equal((await S('/session/ab1/abort',{method:'POST'})).status,404,'会话没了 abort 应 404')});
+
+/* ---- 增量读历史 / thinking 资源 ---- */
+test('GET /session/:id/message?since=<id> 只取之后的消息',async()=>{const c:any=await (await S('/session',{method:'POST',body:JSON.stringify({session:'inc1'})})).json();assert.equal(c.session,'inc1');
+await (await S('/session/inc1/prompt',{method:'POST',body:JSON.stringify({prompt:'first'})})).text();
+const all:any=await (await S('/session/inc1/message')).json();assert.equal(all.entries.length,2);
+const leaf=all.entries[0].id;
+const inc:any=await (await S('/session/inc1/message?since='+leaf)).json();assert.equal(inc.entries.length,1,'since 之后应只剩 1 条')});
+test('POST /session/:id/thinking 设思考档,非法值 400',async()=>{const ok:any=await (await S('/session/inc1/thinking',{method:'POST',body:JSON.stringify({level:'high'})})).json();
+assert.equal(ok.thinking,'high');const bad=await S('/session/inc1/thinking',{method:'POST',body:JSON.stringify({level:'nope'})});assert.equal(bad.status,400)});

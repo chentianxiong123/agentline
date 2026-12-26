@@ -39,7 +39,11 @@ process.stdin.on('data', (d) => {
       out({ type: 'response', id: ev.id, command: 'prompt', success: true, data: { disposition: 'handled' } });
     } else if (ev.type === 'prompt') run(ev.id, String(ev.message), ev.images);
     else if (ev.type === 'get_state') out({ type: 'response', id: ev.id, command: ev.type, success: true, data: { model: 'fake', thinkingLevel: level || 'off', isStreaming: false, messageCount: entries.length, sessionId: 'fake-session' } });
-    else if (ev.type === 'get_entries') out({ type: 'response', id: ev.id, command: ev.type, success: true, data: { entries, leafId: entries.length ? entries[entries.length - 1].id : null } });
+    else if (ev.type === 'get_entries') {
+      let es = entries;
+      if (ev.since) { const i = entries.findIndex((e) => e.id === ev.since); es = i < 0 ? entries : entries.slice(i + 1) }
+      out({ type: 'response', id: ev.id, command: ev.type, success: true, data: { entries: es, leafId: entries.length ? entries[entries.length - 1].id : null } });
+    }
     else if (ev.type === 'get_last_assistant_text') out({ type: 'response', id: ev.id, command: ev.type, success: true, data: { text: lastReply } });
     else if (ev.type === 'get_session_stats') out({ type: 'response', id: ev.id, command: ev.type, success: true, data: { messages: entries.length } });
     else if (ev.type === 'compact') out({ type: 'response', id: ev.id, command: ev.type, success: true, data: { compacted: true } });
