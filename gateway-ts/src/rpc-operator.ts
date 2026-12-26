@@ -46,7 +46,7 @@ const body={session:sid,id:rid,thinking:lvl,prompt,history:this.historyOf(msgs),
 this.run(sid,rid,body);return rid}
 /* SSE 消费:delta/thinking 累 partial,done 落结果 */
 async run(sid:string,rid:string,body:unknown){const fin=()=>this.finalRid(rid);
-try{const r=await fetch(this.base()+'/prompt',{method:'POST',headers:this.headers(),body:JSON.stringify(body)});
+try{const r=await fetch(this.base()+'/session/'+encodeURIComponent(sid)+'/prompt',{method:'POST',headers:this.headers(),body:JSON.stringify(body)});
 if(!r.ok){const t=await r.text();this.done.set(fin(),{content:'',error:{message:`rpc_service_${r.status}: ${t.slice(0,300)}`,code:'freepi_error'}});return}
 const dec=new TextDecoder();let buf='';
 for await(const c of r.body as any){buf+=dec.decode(c,{stream:true});let i;
@@ -67,6 +67,6 @@ setExpected(n:number){this.expected=n}
 poll(rid:string){if(this.batch.length){const b=this.batch.splice(0);this.expected=0;return{content:'',tool_calls:b}}
 const fin=this.finalRid(rid);const v=this.done.get(fin)||this.done.get(rid);if(v){this.done.delete(fin);this.done.delete(rid);return v}return null}
 abort(rid:string){this.batch=[];const sid=[...this.curRid].find(([,r])=>r===rid||this.finalRid(r)===rid)?.[0];
-if(sid)fetch(this.base()+'/abort',{method:'POST',headers:this.headers(),body:JSON.stringify({session:sid})}).catch(()=>{})}
+if(sid)fetch(this.base()+'/session/'+encodeURIComponent(sid)+'/abort',{method:'POST',headers:this.headers()}).catch(()=>{})}
 /* 收摊:让服务释放该 session 的 CLI 槽位 */
-close(){for(const sid of this.curRid.keys())fetch(this.base()+'/close',{method:'POST',headers:this.headers(),body:JSON.stringify({session:sid})}).catch(()=>{})}}
+close(){for(const sid of this.curRid.keys())fetch(this.base()+'/session/'+encodeURIComponent(sid),{method:'DELETE',headers:this.headers()}).catch(()=>{})}}

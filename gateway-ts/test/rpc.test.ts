@@ -21,7 +21,7 @@ const wait=(ms=20)=>new Promise(r=>setTimeout(r,ms));
 
 test('submit 打服务:session/prompt/history/gen/callback(?s=)',async()=>{const calls=stubService([{type:'done',text:'ok',gen:1}]);
 const{op,rid,sid}=mk();await wait();
-const c=calls.find(x=>x.url.endsWith('/prompt'));assert.equal(c.url,'http://svc:9402/prompt');
+const c=calls.find(x=>x.url.endsWith('/prompt'));assert.equal(c.url,'http://svc:9402/session/s/prompt','资源路径');
 assert.equal(c.body.session,sid);assert.equal(c.body.id,rid);assert.equal(c.body.prompt,'hi');
 assert.match(c.body.history,/\[user\]\nhi/);assert.equal(c.body.gen,-1);assert.equal(c.body.callback,'http://gw:8328/tool-call?s=s');
 assert.equal(c.body.stream,true);assert.deepEqual(op.poll(rid),{content:'ok',reasoning_content:undefined})});
@@ -48,7 +48,8 @@ op.submit({messages:[{role:'tool',tool_call_id:tc.tool_calls[0].id,content:'A'},
 assert.equal(await p1,'A');assert.equal(await p2,'B')});
 test('abort/close 打服务对应接口',async()=>{const calls=stubService([{type:'done',text:'x',gen:1}]);const{op,rid}=mk();await wait();
 op.abort(rid);op.close();await wait();
-assert.ok(calls.some(c=>c.url.endsWith('/abort')&&c.body.session==='s'));assert.ok(calls.some(c=>c.url.endsWith('/close')))});
+assert.ok(calls.some(c=>c.url==='http://svc:9402/session/s/abort'&&c.method==='POST'),'abort 资源路径');
+assert.ok(calls.some(c=>c.url==='http://svc:9402/session/s'&&c.method==='DELETE'),'close = DELETE 会话');});
 test('profile 来自配置,ownsSession/cb 正常',async()=>{stubService([]);const{op}=mk('sess-A');await wait();
 assert.equal(op.profile.platform_tokens,1234);assert.ok(op.ownsSession('sess-A'));assert.ok(!op.ownsSession('x'));assert.match(op.cb('sess-A'),/\?s=sess-A$/)});
 test('配置 rpc 后写取代同名桥路由',()=>{const m=new Map<any,any>();m.set('freepi','BRIDGE');applyRpcRoutes(m,{rpc:[cfg]});

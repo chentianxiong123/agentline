@@ -8,7 +8,7 @@ pi → new-api → meilan 9400 网关进程(RpcOperator) ──HTTP/SSE──▶
      客户端工具回环：服务里插件的代理工具 ──POST──▶ 9400 /tool-call?s=<session> ──▶ pi 在客户端执行
 ```
 
-## 服务接口（`operators/freepi-rpc/service.mjs`）
+## 服务接口（完整规格见 [../../docs/RPC-SERVICE-API.md](../../docs/RPC-SERVICE-API.md)）
 
 会话已资源化（对齐 OpenCode serve 的颗粒度：create/list/get/delete/message/stats/abort/compact + 一条全局事件流 `/event`），底层全部用 pi RPC 已有命令，不改 fork、不改插件。
 

@@ -26,7 +26,14 @@ const TOKEN = CFG.token || '';
 const started = Date.now();
 const sessions = new Map();
 const subs = new Set();   // GET /event 的订阅者
-function emit(obj) { const line = 'data: ' + JSON.stringify(obj) + '\n\n'; for (const res of subs) { try { res.write(line) } catch { subs.delete(res) } } }   // sid -> {sid,proc,buf,toolsKey,systemKey,busy,timer,lastUsed,req}
+let seq = 0;              // 事件全局序号
+const ring = [];          // 最近 200 条,支持 /event?since=<seq> 补发
+function emit(obj) {
+  const e = { ...obj, seq: ++seq };
+  ring.push(e); if (ring.length > 200) ring.shift();
+  const line = 'data: ' + JSON.stringify(e) + '\n\n';
+  for (const res of subs) { try { res.write(line) } catch { subs.delete(res) } }
+}   // sid -> {sid,proc,buf,toolsKey,systemKey,busy,timer,lastUsed,req}
 const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
 const json = (res, code, o) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
 
@@ -116,18 +123,20 @@ async function handle(req, res) {
   const p = (req.url || '').split('?')[0];
   /* /healthz 不鉴权(巡检/状态脚本用),其余要 token */
   if (TOKEN && p !== '/healthz' && (req.headers.authorization || '') !== 'Bearer ' + TOKEN) return json(res, 401, { error: 'unauthorized' });
+  const q = new URLSearchParams((req.url || '').split('?')[1] || '');
   if (req.method === 'GET' && p === '/healthz') return json(res, 200, { ok: true, sessions: sessions.size, slots: MAX, uptime: Math.round((Date.now() - started) / 1000) });
   if (req.method === 'GET' && p === '/event') {
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
     res.write('retry: 3000\n\n');
-    res.write('data: ' + JSON.stringify({ type: 'hello', sessions: listSessions() }) + '\n\n');
+    res.write('data: ' + JSON.stringify({ type: 'hello', seq, sessions: listSessions() }) + '\n\n');
+    const since = Number(q.get('since') || 0);
+    if (q.has('since')) for (const e of ring) if (e.seq > since) res.write('data: ' + JSON.stringify(e) + '\n\n');
     subs.add(res);
     const hb = setInterval(() => { try { res.write(': ping\n\n') } catch {} }, 20000); hb.unref?.();
     res.on('close', () => { clearInterval(hb); subs.delete(res) });
     return;
   }
   if (req.method === 'GET' && p === '/status') return json(res, 200, { slots: MAX, sessions: [...sessions.values()].map(s => ({ sid: s.sid, busy: s.busy, idle_ms: Date.now() - s.lastUsed, pid: s.proc.pid })) });
-  const q = new URLSearchParams((req.url || '').split('?')[1] || '');
   let body = ''; for await (const c of req) body += c;
   let b = {}; try { b = JSON.parse(body || '{}'); } catch { return json(res, 400, { error: 'bad json' }); }
   /* ---- 会话资源化(对齐 OpenCode serve 的颗粒度) ---- */

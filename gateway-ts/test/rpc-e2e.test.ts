@@ -88,3 +88,22 @@ assert.ok(seen.includes('hello'),'应收到 hello');
 assert.ok(seen.includes('session.spawn:ev1'),'应收到 spawn: '+seen.join(','));
 assert.ok(seen.includes('delta:ev1'),'应收到 delta: '+seen.join(','));
 assert.ok(seen.includes('done:ev1'),'应收到 done: '+seen.join(','))});
+
+/* ---- /event?since= 断点补发 ---- */
+test('/event?since=<seq> 补发缓冲区里的事件',async()=>{
+/* 先制造几条事件 */
+const pr=await fetch(SVC+'/session/ev2/prompt',{method:'POST',headers:{'Content-Type':'application/json',authorization:'Bearer 123456'},body:JSON.stringify({prompt:'since test'})});
+await pr.text();
+const ac=new AbortController();
+const r=await fetch(SVC+'/event?since=0',{headers:{authorization:'Bearer 123456'},signal:ac.signal});
+const reader=(r.body as any).getReader();const dec=new TextDecoder();let buf='';const got:any[]=[];
+const pump=(async()=>{try{for(;;){const {value,done}=await reader.read();if(done)break;buf+=dec.decode(value,{stream:true});let i;
+while((i=buf.indexOf('\n\n'))>=0){const ev=buf.slice(0,i);buf=buf.slice(i+2);if(!ev.startsWith('data: '))continue;
+try{got.push(JSON.parse(ev.slice(6)))}catch{}}}}catch{}})();
+await new Promise(r=>setTimeout(r,250));ac.abort();await pump;
+assert.ok(got[0]&&got[0].type==='hello','第一条应是 hello');
+assert.ok(got[0].seq>0,'hello 带当前 seq');
+const types=got.map((e:any)=>e.type);
+assert.ok(types.includes('session.spawn')||types.includes('delta'),'补发应含旧事件: '+types.join(','));
+const replayed=got.slice(1).filter((e:any)=>e.seq);assert.ok(replayed.length>0,'应有补发事件');
+assert.ok(replayed.every((e:any,i:number,arr:any[])=>i===0||e.seq>arr[i-1].seq),'补发 seq 应递增: '+JSON.stringify(replayed.map((e:any)=>e.seq)))});
