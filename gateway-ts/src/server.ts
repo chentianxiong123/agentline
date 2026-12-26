@@ -1,5 +1,5 @@
 import http from 'node:http';
-import {QUEUE,TOKEN,PORT,TIMEOUT,LOGF,type Req} from './config.ts'; import {log} from './log.ts';
+import {QUEUE,TOKEN,PORT,TIMEOUT,LOGF,loadConfig,type Req} from './config.ts'; import {log} from './log.ts'; import {estimateUsage} from './usage.ts'; import crypto from 'node:crypto';
 import {extractImages} from './media.ts'; import {check as guardCheck} from './guard.ts';
 import * as transport from './transport.ts'; import * as protocol from './protocol.ts'; import * as operators from './operators.ts'; import {SessionStore,sessionIdFromHeaders} from './session.ts'; import {MotherOperator} from './mother.ts'; import {parseRoutes,pickUpstream} from './client-gateway.ts'; const routes=parseRoutes(); const localSessions=new SessionStore(); const mother=new MotherOperator();
 const sleep=(ms:number)=>new Promise(r=>setTimeout(r,ms));
@@ -26,7 +26,8 @@ const upstream=localOp?undefined:pickUpstream(routes,r.model||'');
 if(!localOp&&!upstream)return json(res,400,{error:{message:'unknown model: '+(r.model||'(none)'),type:'unknown_model'}});const msAll=r.messages||[];const lastUser=[...msAll].reverse().find(m=>m.role==='user');const isSummary=msAll[0]?.role==='system'&&JSON.stringify(msAll[0].content||'').includes('You are a context summarization assistant.')&&/conversation to summarize|NEW conversation messages to incorporate|earlier context from an ongoing conversation/.test(JSON.stringify(lastUser?.content||''));if(isSummary){log('compaction-intercept',{model:r.model,msgs:msAll.length});const u={prompt_tokens:0,completion_tokens:0,total_tokens:0};if(r.stream){res.writeHead(200,{'Content-Type':'text/event-stream'});res.write('data: '+JSON.stringify({id:'chatcmpl-compact',object:'chat.completion.chunk',created:0,model:r.model,choices:[{index:0,delta:{role:'assistant',content:''},finish_reason:null}]})+'\n\n');res.write('data: '+JSON.stringify({id:'chatcmpl-compact',object:'chat.completion.chunk',created:0,model:r.model,choices:[{index:0,delta:{},finish_reason:'stop'}],usage:u})+'\n\n');res.write('data: [DONE]\n\n');return res.end();}return json(res,200,{id:'chatcmpl-compact',object:'chat.completion',created:0,model:r.model,choices:[{index:0,message:{role:'assistant',content:''},finish_reason:'stop'}],usage:u});}if(upstream){const ms=msAll;
 if(!headerSid)return json(res,400,{error:{message:'missing x-session-id header (strict mode)',type:'missing_session_id'}});const sid=localSessions.ensure(headerSid);
 mother.ensure(sid);const f=localSessions.fresh(sid,ms);if(!headerSid)log("no-session-id",{sid,total:ms.length,fresh:f.length,note:"缺 x-session-id,回落指纹"});
-const resp=await fetch(upstream+"/v1/chat/completions",{method:"POST",headers:{"Content-Type":"application/json","x-session-id":sid,authorization:req.headers.authorization||""},body:JSON.stringify({...r,messages:(()=>{const out=f.length?[...f]:ms.slice(-1);const sys=ms.find(m=>m.role==='system');if(sys&&/deepseek-v4|freepi/i.test(String(r.model||''))&&!out.includes(sys))out.unshift(sys);return out})()})});res.writeHead(resp.status,{"Content-Type":resp.headers.get("content-type")||"application/json"});if(resp.body){for await(const c of resp.body)res.write(c);}return res.end();}
+const rid0=crypto.randomUUID().replace(/-/g,'').slice(0,16);
+return relay(r,req.headers.authorization||'',res,upstream,sid,{...r,messages:(()=>{const out=f.length?[...f]:ms.slice(-1);const sys=ms.find(m=>m.role==='system');if(sys&&/deepseek-v4|freepi/i.test(String(r.model||''))&&!out.includes(sys))out.unshift(sys);return out})()},rid0);}
 const op=localOp||operators.route(r.model);extractImages(r,{inline:op instanceof operators.RpcOperator||op instanceof operators.DevecoOperator});
 if(op.guard&&!guardCheck(r.messages||[]))return json(res,409,{error:{message:'cache miss: unknown session rejected',type:'cache_miss',code:'session_not_cached'}});
 const rid=op.submit(r,headerSid); const t0=Date.now();res.on('close',()=>{if(!res.writableEnded)(op as any).abort?.(rid)});
@@ -51,4 +52,23 @@ if(resp){if(resp.error)return json(res,502,{error:resp.error});log('resp',{id:ri
 return json(res,200,protocol.completion(rid,r,resp,op.profile))}
 await sleep(50)}
 log('timeout',{id:rid});json(res,504,{error:{message:'agent timeout: request queued, agent not awake'}})}
+/* 转发(muse 线):默认原样透传;配置 forward_usage=estimate 时把上游的 usage 换成网关的文本估算 */
+async function relay(req:Req,auth:string,res:http.ServerResponse,upstream:string,sid:string,body:any,rid:string){
+const r=await fetch(upstream+"/v1/chat/completions",{method:"POST",headers:{"Content-Type":"application/json","x-session-id":sid,authorization:auth},body:JSON.stringify(body)});
+const ct=r.headers.get("content-type")||"application/json";
+const mode=loadConfig().forward_usage||"upstream";
+if(mode!=="estimate"||!r.body){res.writeHead(r.status,{"Content-Type":ct});if(r.body)for await(const c of r.body)res.write(c);return res.end()}
+const wantUsage=req.stream_options?.include_usage!==false;
+if(!ct.includes("text/event-stream")){const txt=await r.text();let j:any;try{j=JSON.parse(txt)}catch{res.writeHead(r.status,{"Content-Type":ct});return res.end(txt)}
+if(j&&typeof j==="object")j.usage=estimateUsage(req,String(j.choices?.[0]?.message?.content||""));res.writeHead(r.status,{"Content-Type":ct});return res.end(JSON.stringify(j))}
+res.writeHead(r.status,{"Content-Type":ct,"Cache-Control":"no-cache"});
+const dec=new TextDecoder();let buf="",out="",seen=false;
+for await(const c of r.body as any){buf+=dec.decode(c,{stream:true});let i;
+while((i=buf.indexOf("\n\n"))>=0){const frame=buf.slice(0,i);buf=buf.slice(i+2);
+if(!frame.startsWith("data: ")){res.write(frame+"\n\n");continue}
+const d=frame.slice(6).trim();
+if(d==="[DONE]"){if(!seen&&wantUsage)res.write("data: "+JSON.stringify({id:"chatcmpl-"+rid,object:"chat.completion.chunk",created:Math.floor(Date.now()/1000),model:req.model,choices:[],usage:estimateUsage(req,out)})+"\n\n");res.write("data: [DONE]\n\n");continue}
+try{const j:any=JSON.parse(d);const ch=j.choices?.[0]?.delta;if(ch&&ch.content)out+=ch.content;
+if(j.usage){j.usage=estimateUsage(req,out);seen=true}res.write("data: "+JSON.stringify(j)+"\n\n")}catch{res.write(frame+"\n\n")}}}
+return res.end()}
 if(process.argv[1]&&import.meta.url===new URL('file://'+process.argv[1]).href){const srv=createServer();srv.listen(PORT,'0.0.0.0',()=>{console.log('agentline gateway-ts on 0.0.0.0:'+PORT+', queue='+QUEUE);log('start',{port:PORT,pid:process.pid,models:[...operators.ROUTES.keys()],logf:LOGF})});for(const sig of ['SIGTERM','SIGINT'])process.on(sig,()=>{/* 退出前让各线释放会话(插件服务侧 close),否则 freepi 槽位要等 idle_min */for(const op of new Set(operators.ROUTES.values()))try{(op as any).close?.()}catch{};srv.close(()=>process.exit(0));setTimeout(()=>process.exit(0),120000).unref()})}

@@ -5,7 +5,7 @@
 |---|---|---|
 | freepi（9402） | `real_usage: true` → **真实 token** | CLI 的 `message_end`/`agent_end` 上报 |
 | deveco（9403） | `real_usage: true` → **真实 token** | `info.tokens`（含 cache/read/write/reasoning） |
-| muse（8317，VM） | **假锯齿**（VM 上是旧代码） | 等 VM 可达后改成 `usage_mode: estimate`（文本估算），**真实值永远拿不到** |
+| muse（8317，VM，转发） | **文本估算**（网关侧 `forward_usage: "estimate"`） | 上游返回的 usage 被网关改写；**真实值永远拿不到** |
 
 三条线原本默认都返回**假用量**（`gateway-ts/src/usage.ts`：固定锯齿节奏，每轮 +8000，涨到上限 80% 后回落），
 因为 pi 展示的“上下文占用”是基于平台上下文窗口的假叙事，真实值会暴露平台差异。
@@ -39,6 +39,6 @@
 它的模型调用发生在 muse 平台侧，用量只在 muse 自己的面板里。所以 muse 只能估算：
 
 - `usage_mode: "estimate"`：用网关手上的请求文本 + 回复文本估算（`chars/4` + CJK 计数，见 `usage.ts` 的 `est()`），可复现、不随机
-- 现在 muse 是**转发**给 VM 的网关（旧代码，假锯齿）；要升级成估算，要么把 VM 上那份代码换掉，要么让 9400 覆盖上游返回的 usage（需改写 SSE 末帧，暂时不做）
+- 现在 muse 由 9400 在转发时**覆盖上游 usage**（`forward_usage: "estimate"`）：SSE 末帧/非流式 JSON 都改写成文本估算，不用碰 VM 上的旧代码
 
 **结论**：muse = 估算；freepi/deveco = 真实。

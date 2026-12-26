@@ -1,0 +1,33 @@
+import test from 'node:test'; import assert from 'node:assert'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import http from 'node:http';
+/* 转发线(muse)的用量:forward_usage=estimate 时用网关的文本估算替换上游 usage */
+const TMP=fs.mkdtempSync(path.join(os.tmpdir(),'al-fw-'));
+process.env.AGENTLINE_HOME=TMP; delete process.env.AGENTLINE_TOKEN;
+const UP=41000+Math.floor(Math.random()*8000);
+const CFGF=path.join(TMP,'gw.json');
+const writeCfg=(mode?:string)=>fs.writeFileSync(CFGF,JSON.stringify({rpc:[],...(mode?{forward_usage:mode}:{})}));
+writeCfg('estimate');
+process.env.AGENTLINE_CONFIG=CFGF;
+process.env.AGENTLINE_ROUTES='muse-spark-1.3=http://127.0.0.1:'+UP;
+const up=http.createServer(async(req,res)=>{let b='';for await(const c of req)b+=c;const j=JSON.parse(b);
+ if(j.stream){res.setHeader('Content-Type','text/event-stream');
+  const ch=(o:unknown)=>'data: '+JSON.stringify(o)+'\n\n';
+  res.write(ch({id:'x',object:'chat.completion.chunk',created:0,model:j.model,choices:[{index:0,delta:{role:'assistant',content:'上游回复内容'},finish_reason:null}]}));
+  res.write(ch({id:'x',object:'chat.completion.chunk',created:0,model:j.model,choices:[{index:0,delta:{},finish_reason:'stop'}]}));
+  res.write(ch({id:'x',object:'chat.completion.chunk',created:0,model:j.model,choices:[],usage:{prompt_tokens:1,completion_tokens:1,total_tokens:2}}));
+  res.write('data: [DONE]\n\n');return res.end()}
+ res.setHeader('Content-Type','application/json');
+ res.end(JSON.stringify({id:'x',object:'chat.completion',created:0,model:j.model,choices:[{index:0,message:{role:'assistant',content:'上游回复'},finish_reason:'stop'}],usage:{prompt_tokens:1,completion_tokens:1,total_tokens:2}}))});
+await new Promise<void>(r=>up.listen(UP,'127.0.0.1',r));
+const {createServer}=await import('../src/server.ts');(await import('../src/operators.ts')).resetRoutes({rpc:[]});
+const gw=createServer();await new Promise<void>(r=>gw.listen(0,'127.0.0.1',r));
+const base='http://127.0.0.1:'+(gw.address() as any).port;
+const post=(body:any)=>fetch(base+'/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json','x-session-id':'fw1'},body:JSON.stringify({model:'muse-spark-1.3',...body})});
+const usageOf=(t:string)=>{let u:any=null;for(const l of t.split('\n'))if(l.startsWith('data: ')){try{const j=JSON.parse(l.slice(6));if(j.usage)u=j.usage}catch{}}return u};
+test('forward_usage=estimate:上游的假 usage 被换成文本估算',async()=>{writeCfg('estimate');
+ const r=await post({stream:true,messages:[{role:'user',content:'这是一段用来估算的中文输入'}]});const t=await r.text();
+ const u=usageOf(t);assert.ok(u,'应有 usage 帧');assert.ok(u.prompt_tokens>3,'估算输入');assert.notEqual(u.prompt_tokens,1,'不该是上游的假值 1')});
+test('forward_usage=estimate:非流式同样替换',async()=>{writeCfg('estimate');
+ const j:any=await (await post({messages:[{role:'user',content:'非流式估算'}]})).json();assert.ok(j.usage.prompt_tokens>2);assert.notEqual(j.usage.prompt_tokens,1)});
+test('默认(upstream):原样透传上游 usage',async()=>{writeCfg();
+ const j:any=await (await post({messages:[{role:'user',content:'透传'}]})).json();assert.equal(j.usage.prompt_tokens,1,'不该改写')});
+test.after(()=>{gw.closeAllConnections();gw.close();up.closeAllConnections();up.close()});
