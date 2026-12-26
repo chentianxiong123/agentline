@@ -40,7 +40,10 @@ send(protocol.chunk(rid,r,{role:'assistant',content:''})); let sent=0; let sentR
 while(Date.now()-t0<TIMEOUT*1000){const rt=(op as any).partialReasoning?String((op as any).partialReasoning(rid)||''):'';if(rt.length>sentR){send(protocol.chunk(rid,r,{reasoning_content:rt.slice(sentR)}));sentR=rt.length;lastBeat=Date.now()}const txt=op.partial(rid);
 if(txt.length>sent){send(protocol.chunk(rid,r,{content:txt.slice(sent)}));sent=txt.length}
 const resp=op.poll(rid);
-if(resp){if(resp.error){log('resp-error',{id:rid,wait_s:+((Date.now()-t0)/1000).toFixed(3),error:resp.error,stream:true});send({error:resp.error});res.end('data: [DONE]\n\n');return}const content=resp.content||'';
+if(resp){if(resp.error){log('resp-error',{id:rid,wait_s:+((Date.now()-t0)/1000).toFixed(3),error:resp.error,stream:true});send({error:resp.error});res.end('data: [DONE]\n\n');return}
+/* 兜底:下游只写了 partial(流式预览)没写最终正文时,用 partial 文本当正文,别算成 0/1 token */
+const content=resp.content||((op as any).partial?String((op as any).partial(rid)||''):'')||'';if(content)resp.content=content;
+if(!content&&!resp.tool_calls&&!resp.reasoning_content){const e={message:'empty reply from agent',code:'empty_reply'};log('resp-error',{id:rid,error:e,stream:true});send({error:e});res.end('data: [DONE]\n\n');return}
 const fr=String(resp.reasoning_content||'');if(fr.length>sentR)send(protocol.chunk(rid,r,{reasoning_content:fr.slice(sentR)}));if(content.length>sent)send(protocol.chunk(rid,r,{content:content.slice(sent)}));
 log('resp',{id:rid,wait_s:+((Date.now()-t0)/1000).toFixed(3),chars:content.length,stream:true});
 if(resp.tool_calls)send(protocol.chunk(rid,r,{tool_calls:(resp.tool_calls as unknown[]).map((tc,i)=>({index:i,...(tc as object)}))}));
@@ -50,7 +53,10 @@ res.end('data: [DONE]\n\n');return}
 if(Date.now()-lastBeat>15000){send(protocol.chunk(rid,r,{content:''}));lastBeat=Date.now()} await sleep(50)}
 log('timeout',{id:rid,stream:true});send({error:{message:'agent timeout: no reply within '+TIMEOUT+'s',code:'timeout'}});res.end('data: [DONE]\n\n');return}
 while(Date.now()-t0<TIMEOUT*1000){const resp=op.poll(rid);
-if(resp){if(resp.error)return json(res,502,{error:resp.error});log('resp',{id:rid,wait_s:+((Date.now()-t0)/1000).toFixed(3),chars:(resp.content||'').length});
+if(resp){if(resp.error)return json(res,502,{error:resp.error});
+const c2=resp.content||((op as any).partial?String((op as any).partial(rid)||''):'')||'';if(c2)resp.content=c2;
+if(!c2&&!resp.tool_calls&&!resp.reasoning_content){const e={message:'empty reply from agent',code:'empty_reply'};log('resp-error',{id:rid,error:e});return json(res,502,{error:e})}
+log('resp',{id:rid,wait_s:+((Date.now()-t0)/1000).toFixed(3),chars:c2.length});
 return json(res,200,protocol.completion(rid,r,resp,op.profile))}
 await sleep(50)}
 log('timeout',{id:rid});json(res,504,{error:{message:'agent timeout: request queued, agent not awake'}})}
