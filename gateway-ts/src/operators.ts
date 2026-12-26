@@ -70,7 +70,9 @@ export {RpcOperator};
 export const ROUTES=new Map<string,Operator>();
 /* 按当前环境 + 配置重建路由;测试用 resetRoutes({rpc:[]}) 隔离部署配置 */
 export function resetRoutes(cfg:Config=loadConfig()){ROUTES.clear();
-ROUTES.set(process.env.AGENTLINE_MODEL||'agentline-1',new QueueOperator());
+const qop=new QueueOperator();const um=cfg.usage_mode||(process.env.AGENTLINE_USAGE_MODE as any)||'';/* 队列线(接线员)没有 usage 通道 -> 用估算 */
+if(um==='estimate'||um==='fake')(qop.profile as any).mode=um;
+ROUTES.set(process.env.AGENTLINE_MODEL||'agentline-1',qop);
 if(process.env.AGENTLINE_DEVECO_URL){const op=new DevecoOperator(process.env.AGENTLINE_DEVECO_URL);ROUTES.set(process.env.AGENTLINE_DEVECO_MODEL||'agentline/deveco',op);ROUTES.set('agentline/DeepSeek-V4.1-Flash-1017',op)}
 applyRpcRoutes(ROUTES,cfg);applyDevecoRoutes(ROUTES,cfg);return ROUTES}
 /* 配置里的 rpc 路由注册到 ROUTES;同名后写即覆盖 */

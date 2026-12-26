@@ -27,3 +27,8 @@ assert.ok(u.prompt_tokens_details.cached_tokens<=u.prompt_tokens);
 assert.deepEqual(Object.keys(u).sort(),['completion_tokens','prompt_tokens','prompt_tokens_details','total_tokens'])});
 test('growth 可关闭',()=>{reset();writeCfg({usage_estimate:{platform_tokens:1000,growth:false}});
 const a=estimateUsage(req(),'好的').prompt_tokens,b=estimateUsage(req(),'好的').prompt_tokens;assert.equal(a,b,'关了累积就不涨')});
+
+test('队列线(muse)可配 usage_mode=estimate',async()=>{writeCfg({usage_mode:'estimate'});
+const {resetRoutes,route}=await import('../src/operators.ts');
+resetRoutes({rpc:[],usage_mode:'estimate'});
+const op:any=route('agentline-1');assert.equal(op.profile.mode,'estimate','队列 operator 应走估算')});
