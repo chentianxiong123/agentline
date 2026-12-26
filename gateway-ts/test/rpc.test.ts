@@ -90,7 +90,7 @@ assert.ok(h.length<=200000+30,'截到 200k 以内: '+h.length);assert.match(h,/�
 const USAGE={input:10,output:3,cacheRead:5,cacheWrite:2,reasoning:1,totalTokens:21};
 test('real_usage:把 pi 的 usage 映射成 OpenAI 用量',async()=>{stubService([{type:'done',text:'ok',gen:1,usage:USAGE}]);
 const op=new RpcOperator({...cfg,real_usage:true});const rid=op.submit({messages:[{role:'user',content:'hi'}]} as any,'u1');await wait(40);
-const r:any=op.poll(rid);assert.deepEqual(r.usage,{prompt_tokens:17,completion_tokens:3,total_tokens:21,prompt_tokens_details:{cached_tokens:5},completion_tokens_details:{reasoning_tokens:1}})});
+const r:any=op.poll(rid);assert.deepEqual(r.usage,{prompt_tokens:17,completion_tokens:4,total_tokens:21,prompt_tokens_details:{cached_tokens:5},completion_tokens_details:{reasoning_tokens:1}},'reasoning 计入 completion,total=prompt+completion')});
 test('不开 real_usage 时仍是假用量',async()=>{stubService([{type:'done',text:'ok',gen:1,usage:USAGE}]);
 const{op,rid}=mk();await wait(40);const r:any=op.poll(rid);assert.equal(r.usage,undefined,'假用量由 usage.ts 生成,operator 不填')});
 
@@ -101,7 +101,7 @@ const op=new RpcOperator({...cfg,usage_mode:'estimate'});
 const req:any={model:'freepi',messages:[{role:'user',content:'这是一段中文输入用来估算 prompt 的 token 数量'}]};
 const out:any=completion('r1',req,{content:'好的',rounds:1},op.profile);
 assert.ok(out.usage,'应有 usage');
-assert.ok(out.usage.prompt_tokens>10&&out.usage.prompt_tokens<50000,'prompt 由输入文本估算,不是假锯齿: '+out.usage.prompt_tokens);
+assert.ok(out.usage.prompt_tokens>=90000,'含平台开销(12-20 版公式): '+out.usage.prompt_tokens);
 assert.ok(out.usage.completion_tokens>=1);
 assert.equal(out.usage.total_tokens,out.usage.prompt_tokens+out.usage.completion_tokens)});
 
@@ -109,4 +109,4 @@ test('real_usage 这轮宿主没报用量时降级为高估,不用假锯齿',asy
 const op=new RpcOperator({...cfg,real_usage:true});const rid=op.submit({messages:[{role:'user',content:'hi'}]} as any,'r9');await wait(40);
 const r:any=op.poll(rid);assert.equal(r.usage,undefined,'operator 不填');
 const out:any=completion('r9',{messages:[{role:'user',content:'hi'}]} as any,r,op.profile);
-assert.equal(out.usage.estimated,true,'应走高估而不是假锯齿');assert.ok(out.usage.prompt_tokens>=2800)});
+assert.ok(out.usage.prompt_tokens>=90000,'应走平台开销估算而不是假锯齿')});

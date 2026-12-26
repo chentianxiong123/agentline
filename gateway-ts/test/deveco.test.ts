@@ -91,4 +91,4 @@ assert.equal(op.ownsSession('sid-own'),true);assert.equal(op.ownsSession('别人
 /* ---- 真实用量（deveco info.tokens） ---- */
 test('real_usage:deveco 的 info.tokens 映射成 OpenAI 用量',async()=>{const m=await mockDeveco({tokens:{input:20,output:5,reasoning:2,cache:{read:100,write:10}}});const op=new DevecoOperator({url:m.url,real_usage:true} as any);
 const rid=op.submit({messages:[{role:'user',content:'q'}]},'u1');await sleep(120);const r:any=op.poll(rid);
-assert.deepEqual(r.usage,{prompt_tokens:130,completion_tokens:5,total_tokens:125,prompt_tokens_details:{cached_tokens:100},completion_tokens_details:{reasoning_tokens:2}});m.close()});
+assert.deepEqual(r.usage,{prompt_tokens:130,completion_tokens:7,total_tokens:137,prompt_tokens_details:{cached_tokens:100},completion_tokens_details:{reasoning_tokens:2}},'total=prompt+completion');m.close()});

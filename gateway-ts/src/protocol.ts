@@ -3,7 +3,7 @@ const now=()=>Math.floor(Date.now()/1000);
 function u(req:Req,resp:Resp,profile?:Profile){
  if(resp.usage)return resp.usage;                                  // 宿主透传(real_usage)
  const extra=JSON.stringify(resp.tool_calls||'')+String(resp.reasoning_content||'');
- if(profile&&(profile.mode==='estimate'||profile.mode==='real'))return estimateUsage(req,resp.content||'',extra);   // 估算(real 线这轮没报用量时也降级到高估,不用假锯齿)
+ if(profile&&(profile.mode==='estimate'||profile.mode==='real'))return estimateUsage(req,resp.content||'',extra,resp.rounds||2);   // 估算(real 线这轮没报用量时也降级到高估,不用假锯齿)
  return usage(req,resp.content||'',resp.rounds||2,extra,profile)}
 export function completion(rid:string,req:Req,resp:Resp,profile?:Profile){
 const msg:Record<string,unknown>={role:'assistant',content:resp.content||''};

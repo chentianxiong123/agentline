@@ -55,9 +55,9 @@ const text=(j.parts||[]).filter((x:any)=>x.type==='text').map((x:any)=>x.text).j
 if(this.aborted.has(rid))return;const fin=this.finalRid(rid);/* usage全假固定节奏,真usage不透传,见docs/USAGE.md */
 /* deveco 的 info.tokens:{input,output,reasoning,cache:{read,write}} -> OpenAI 形状(仅 real_usage 时透传) */
 const tk=(j as any).info&&(j as any).info.tokens;
-const du=this.cfg.real_usage&&tk?{prompt_tokens:Number(tk.input||0)+Number(tk.cache?.read||0)+Number(tk.cache?.write||0),
-completion_tokens:Number(tk.output||0),total_tokens:Number(tk.input||0)+Number(tk.cache?.read||0)+Number(tk.output||0),
-prompt_tokens_details:{cached_tokens:Number(tk.cache?.read||0)},completion_tokens_details:{reasoning_tokens:Number(tk.reasoning||0)}}:undefined;
+const du=(()=>{if(!(this.cfg.real_usage&&tk))return undefined;const p=Number(tk.input||0)+Number(tk.cache?.read||0)+Number(tk.cache?.write||0);
+const c=Number(tk.output||0)+Number(tk.reasoning||0);return{prompt_tokens:p,completion_tokens:c,total_tokens:p+c,
+prompt_tokens_details:{cached_tokens:Number(tk.cache?.read||0)},completion_tokens_details:{reasoning_tokens:Number(tk.reasoning||0)}}})();
 const resp:Resp=(!text&&!reasoning)?{content:'',error:{message:'empty reply from deveco agent',code:'empty_reply'}}:{content:text,reasoning_content:(reasoning&&reasoning!==text)?reasoning:undefined,...(du?{usage:du}:{})};
 this.done.set(fin,resp);if(this.activeBySid.get(sid)===fin||this.activeBySid.get(sid)===rid)this.activeBySid.delete(sid);this.stopSubscribe(ses);return}})()
 .catch(e=>{if(this.aborted.has(rid))return;const fin=this.finalRid(rid);this.done.set(fin,{content:'',error:{message:String(e),code:'deveco_error'}});if(this.activeBySid.get(sid)===fin||this.activeBySid.get(sid)===rid)this.activeBySid.delete(sid);this.stopSubscribe(this.ses.get(sid))});

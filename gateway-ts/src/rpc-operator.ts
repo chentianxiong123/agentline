@@ -11,7 +11,9 @@ import type {RpcRoute,Req,Resp} from './config.ts';
 type Slot={resolve:(s:string)=>void};
 /* pi 的 usage:{input,output,cacheRead,cacheWrite,reasoning,totalTokens} -> OpenAI 形状 */
 export function mapUsage(u:any){if(!u)return undefined;const inp=Number(u.input||0),cr=Number(u.cacheRead||0),cw=Number(u.cacheWrite||0),out=Number(u.output||0),rs=Number(u.reasoning||0);
-return{prompt_tokens:inp+cr+cw,completion_tokens:out,total_tokens:Number(u.totalTokens||(inp+cr+cw+out)),
+/* OpenAI 协议:total_tokens = prompt_tokens + completion_tokens;reasoning 属于输出 */
+const prompt=inp+cr+cw,completion=out+rs;
+return{prompt_tokens:prompt,completion_tokens:completion,total_tokens:prompt+completion,
 prompt_tokens_details:{cached_tokens:cr},completion_tokens_details:{reasoning_tokens:rs}}}
 export class RpcOperator{guard=false;cfg:RpcRoute;profile;
 done=new Map<string,Resp>();batch:unknown[]=[];pending=new Map<string,Slot>();pendingSid=new Map<string,string>();batchT=0;expected=0;

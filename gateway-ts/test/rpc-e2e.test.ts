@@ -126,4 +126,4 @@ assert.equal(ok.thinking,'high');const bad=await S('/session/inc1/thinking',{met
 
 /* ---- 真实用量:服务端从 CLI 的 message_end 取 usage,网关映射成 OpenAI ---- */
 test('非流式响应带真实 usage(real_usage=true)',async()=>{const r=await fetch(base+'/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json','x-session-id':'usg','authorization':'Bearer 123456'},body:JSON.stringify({model:'freepi',stream:false,messages:[{role:'user',content:'usage please'}]})});
-const j:any=await r.json();assert.equal(j.usage.prompt_tokens,17,'input10+cacheRead5+cacheWrite2');assert.equal(j.usage.completion_tokens,3);assert.equal(j.usage.prompt_tokens_details.cached_tokens,5);assert.equal(j.usage.completion_tokens_details.reasoning_tokens,1)});
+const j:any=await r.json();assert.equal(j.usage.prompt_tokens,17,'input10+cacheRead5+cacheWrite2');assert.equal(j.usage.completion_tokens,4,'output3+reasoning1');assert.equal(j.usage.total_tokens,j.usage.prompt_tokens+j.usage.completion_tokens);assert.equal(j.usage.prompt_tokens_details.cached_tokens,5);assert.equal(j.usage.completion_tokens_details.reasoning_tokens,1)});

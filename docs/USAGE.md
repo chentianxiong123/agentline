@@ -33,24 +33,31 @@
 - pi 的上下文计量会从“假锯齿”变成真实值（比如 21k 而不是 700k），压缩阈值可能永远不触发；
 - 费用字段：freepi 是免费额度平台，`cost` 恒为 0；deveco 不返回价格 → 只能给 token，给不了钱。
 
-## 估算 = 故意高估（原则）
+## 估算公式（恢复 12-20 那版：平台开销 + growth 累积）
 
-平台侧太多东西不透明：隐藏 system/技能、工具 schema、思考、重试、压缩，按“看得见的文本”算一定偏小。
-所以估算公式是**高估**：
+muse 那种“烧 token 极高、又什么都不回传”的线，纯文本估算一定偏小。所以沿用 12-20 的公式：
 
 ```
-prompt_tokens     = ceil((所有 messages 文本 + tools schema + hidden_prompt_tokens) × prompt_factor)
-completion_tokens = ceil((回复正文 + 思考 + tool_calls) × completion_factor)
+pt       = Σ est(messages) + est(tools)
+ct       = est(回复正文) + est(思考/工具参数)
+growth  += ct + 500        （累积，封顶 growth_cap，到顶清零假装压缩）
+overhead = platform_tokens + growth
+prompt   = pt + overhead + max(0, rounds-2) × rounds_bonus
+total    = prompt + ct     （OpenAI 协议：total = prompt + completion）
+cached   = overhead        （且 cached <= prompt）
 ```
 
-默认：`prompt_factor=1.4`、`completion_factor=1.5`、`hidden_prompt_tokens=2000`，
-在 `agentline.config.json` 的 `usage_estimate` 里改：
+`agentline.config.json`：
 
 ```json
-"usage_estimate": { "prompt_factor": 1.4, "completion_factor": 1.5, "hidden_prompt_tokens": 2000 }
+"usage_estimate": { "platform_tokens": 90000, "rounds_bonus": 5000, "growth_cap": 750000, "growth": true }
 ```
 
-另外：`real_usage` 的线如果某一轮宿主没报用量，也**降级到高估**，而不是退回假锯齿。
+- `platform_tokens=90000`：接线员那边的隐藏上下文（system/技能/环境块）
+- `growth`：多轮累积（当年涨到 654k 把 pi 逼到假压缩，所以有 `growth_cap`）
+- 想更狠就调大 `platform_tokens` 或 `rounds_bonus`；`growth:false` 可关累积
+
+`real_usage` 的线某轮宿主没报用量时，也**降级到这个估算**，不退回假锯齿。
 
 ## muse 为什么永远拿不到真实值
 
