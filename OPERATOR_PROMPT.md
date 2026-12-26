@@ -79,7 +79,7 @@ prompt = Σ文本估算 + tools schema + platform_tokens(90000) + growth(封顶 
 - 高估是故意的：平台隐藏的 system/技能/重试都折算进去
 
 ## 10. VM 换机 / 重启后的恢复
-1. 先看巡检在不在：`pgrep -af supervisor.sh`
+1. 先看巡检在不在：`pgrep -f '^/bin/bash /home/hatch/workspace/supervisor\.sh'`（锚定匹配，裸 `pgrep -f supervisor.sh` 会匹配到自己命令行里带这串字的 shell，假阳性）
 2. 不在就拉起：`~/workspace/agentline/recover.sh`（没有就手动跑 start 脚本）
 3. 确认端口：`curl -s localhost:9401/healthz`（**8317 已废弃**）
 4. 再按第 1、2 条挂 wait

@@ -72,7 +72,7 @@ export const ROUTES=new Map<string,Operator>();
 export function resetRoutes(cfg:Config=loadConfig()){ROUTES.clear();
 const qop=new QueueOperator();const um=cfg.usage_mode||(process.env.AGENTLINE_USAGE_MODE as any)||'';/* 队列线(接线员)没有 usage 通道 -> 用估算 */
 if(um==='estimate'||um==='fake')(qop.profile as any).mode=um;
-ROUTES.set(process.env.AGENTLINE_MODEL||'agentline-1',qop);
+const qm=process.env.AGENTLINE_MODEL||'agentline-1';ROUTES.set(qm,qop);ROUTES.set('agentline/'+qm.replace(/^agentline\//,''),qop);ROUTES.set(qm.replace(/^agentline\//,''),qop);/* 裸名与 agentline/ 前缀都认:9400 网关转发保留原 model 名,只注册一个名字时另一形态被 unknown model 拒(2026-12-26 实测) */
 if(process.env.AGENTLINE_DEVECO_URL){const op=new DevecoOperator(process.env.AGENTLINE_DEVECO_URL);ROUTES.set(process.env.AGENTLINE_DEVECO_MODEL||'agentline/deveco',op);ROUTES.set('agentline/DeepSeek-V4.1-Flash-1017',op)}
 applyRpcRoutes(ROUTES,cfg);applyDevecoRoutes(ROUTES,cfg);return ROUTES}
 /* 配置里的 rpc 路由注册到 ROUTES;同名后写即覆盖 */
