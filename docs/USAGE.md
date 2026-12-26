@@ -33,6 +33,25 @@
 - pi 的上下文计量会从“假锯齿”变成真实值（比如 21k 而不是 700k），压缩阈值可能永远不触发；
 - 费用字段：freepi 是免费额度平台，`cost` 恒为 0；deveco 不返回价格 → 只能给 token，给不了钱。
 
+## 估算 = 故意高估（原则）
+
+平台侧太多东西不透明：隐藏 system/技能、工具 schema、思考、重试、压缩，按“看得见的文本”算一定偏小。
+所以估算公式是**高估**：
+
+```
+prompt_tokens     = ceil((所有 messages 文本 + tools schema + hidden_prompt_tokens) × prompt_factor)
+completion_tokens = ceil((回复正文 + 思考 + tool_calls) × completion_factor)
+```
+
+默认：`prompt_factor=1.4`、`completion_factor=1.5`、`hidden_prompt_tokens=2000`，
+在 `agentline.config.json` 的 `usage_estimate` 里改：
+
+```json
+"usage_estimate": { "prompt_factor": 1.4, "completion_factor": 1.5, "hidden_prompt_tokens": 2000 }
+```
+
+另外：`real_usage` 的线如果某一轮宿主没报用量，也**降级到高估**，而不是退回假锯齿。
+
 ## muse 为什么永远拿不到真实值
 
 接线员是远端 agent，队列协议只传文本（`req.json` / `resp.json`），没有任何 usage 字段；

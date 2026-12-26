@@ -104,3 +104,9 @@ assert.ok(out.usage,'应有 usage');
 assert.ok(out.usage.prompt_tokens>10&&out.usage.prompt_tokens<50000,'prompt 由输入文本估算,不是假锯齿: '+out.usage.prompt_tokens);
 assert.ok(out.usage.completion_tokens>=1);
 assert.equal(out.usage.total_tokens,out.usage.prompt_tokens+out.usage.completion_tokens)});
+
+test('real_usage 这轮宿主没报用量时降级为高估,不用假锯齿',async()=>{stubService([{type:'done',text:'好的',gen:1}]);
+const op=new RpcOperator({...cfg,real_usage:true});const rid=op.submit({messages:[{role:'user',content:'hi'}]} as any,'r9');await wait(40);
+const r:any=op.poll(rid);assert.equal(r.usage,undefined,'operator 不填');
+const out:any=completion('r9',{messages:[{role:'user',content:'hi'}]} as any,r,op.profile);
+assert.equal(out.usage.estimated,true,'应走高估而不是假锯齿');assert.ok(out.usage.prompt_tokens>=2800)});

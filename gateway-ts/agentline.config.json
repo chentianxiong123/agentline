@@ -1,5 +1,5 @@
 {
-  "_readme": "网关配置(单进程跑所有本地线)。rpc: 华为机 CLI 池服务;deveco: 直连 deveco serve(9403),回调走本网关。models 里写了的模型就地跑 operator,其余按 AGENTLINE_ROUTES 转发(muse)。real_usage=true 时透传宿主真实 token 用量;没有 usage 通道的线可用 usage_mode=estimate 估算。改完重启网关生效。",
+  "_readme": "网关配置(单进程跑所有本地线)。rpc: 华为机 CLI 池服务;deveco: 直连 deveco serve(9403),回调走本网关。models 里写了的模型就地跑 operator,其余按 AGENTLINE_ROUTES 转发(muse)。real_usage=true 时透传宿主真实 token;没有 usage 通道的线用 usage_mode=estimate 或 forward_usage=estimate,估算按 usage_estimate **故意高估**(看不见的 system/技能/schema/思考都折算进去)。改完重启网关生效。",
   "rpc": [
     {
       "models": [
@@ -26,5 +26,10 @@
       "real_usage": true
     }
   ],
-  "forward_usage": "estimate"
+  "forward_usage": "estimate",
+  "usage_estimate": {
+    "prompt_factor": 1.4,
+    "completion_factor": 1.5,
+    "hidden_prompt_tokens": 2000
+  }
 }

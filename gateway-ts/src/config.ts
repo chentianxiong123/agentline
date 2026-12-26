@@ -16,8 +16,9 @@ export const IMGDIR=path.join(HOME,'images');
 export const CONFIGF=process.env.AGENTLINE_CONFIG||path.join(path.dirname(fileURLToPath(import.meta.url)),'..','agentline.config.json');
 export type RpcRoute={models:string[];url:string;callback?:string;platform_tokens?:number;real_usage?:boolean;usage_mode?:'fake'|'estimate'};
 export type DevecoRoute={models:string[];url:string;callback?:string;token?:string;agent?:string;real_usage?:boolean;usage_mode?:'fake'|'estimate'};
-export type Config={rpc:RpcRoute[];deveco?:DevecoRoute[];forward_usage?:'upstream'|'estimate'};
-export function loadConfig(f=CONFIGF):Config{try{const j=JSON.parse(fs.readFileSync(f,'utf8'));return{rpc:Array.isArray(j.rpc)?j.rpc:[],deveco:Array.isArray(j.deveco)?j.deveco:[],forward_usage:j.forward_usage}}catch{return{rpc:[]}}}
+export type UsageEstimate={prompt_factor?:number;completion_factor?:number;hidden_prompt_tokens?:number};
+export type Config={rpc:RpcRoute[];deveco?:DevecoRoute[];forward_usage?:'upstream'|'estimate';usage_estimate?:UsageEstimate};
+export function loadConfig(f=CONFIGF):Config{try{const j=JSON.parse(fs.readFileSync(f,'utf8'));return{rpc:Array.isArray(j.rpc)?j.rpc:[],deveco:Array.isArray(j.deveco)?j.deveco:[],forward_usage:j.forward_usage,usage_estimate:j.usage_estimate}}catch{return{rpc:[]}}}
 export type Msg={role:string;content?:unknown;[k:string]:unknown};
 export type Img={type:'image';data:string;mimeType:string};
 export type Req={model?:string;messages?:Msg[];tools?:unknown[];stream?:boolean;stream_options?:{include_usage?:boolean};images?:Img[];[k:string]:unknown};
