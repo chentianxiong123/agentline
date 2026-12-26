@@ -40,11 +40,12 @@ export class SessionStore{
   /* 没带 x-session-id:按会话起始指纹绑定(前 3 条;追加/压缩都不变,换会话才变) */
   resolve(msgs:Msg[]):string{ const fp=fingerprint(msgs); this.ensure(fp); return fp; }
   ensure(id:string){if(!this.sessions.has(id)){this.sessions.set(id,{chain:[]});this.trim()}return id;}
-  /* 返回"这条请求里还没同步给下游的消息";空数组=没有新消息(调用方决定发不发) */
-  fresh(id:string,msgs:Msg[]):Msg[]{this.ensure(id);const s=this.sessions.get(id)!;
+  /* 返回"这条请求里还没同步给下游的消息"+判定结果;空数组=没有新消息(调用方决定发不发) */
+  freshWith(id:string,msgs:Msg[]):{msgs:Msg[];mode:'hit'|'compact'|'miss'}{this.ensure(id);const s=this.sessions.get(id)!;
     const chain=chainOf(msgs),body=bodyOf(msgs);
-    if(isPrefix(s.chain,chain)){const out=body.slice(s.chain.length);s.chain=chain;s.lastLen=msgs.length;this.save();return out;}
+    if(isPrefix(s.chain,chain)){const out=body.slice(s.chain.length);s.chain=chain;s.lastLen=msgs.length;this.save();return{msgs:out,mode:'hit'};}
     const shrink=!!s.lastLen&&msgs.length<s.lastLen*0.5;
-    if(s.chain.length&&(hasCompactionMark(msgs)||shrink)){s.chain=chain;s.lastLen=msgs.length;this.save();return msgs.slice(-1);}
-    s.chain=chain;s.lastLen=msgs.length;this.save();return body;}
+    if(s.chain.length&&(hasCompactionMark(msgs)||shrink)){s.chain=chain;s.lastLen=msgs.length;this.save();return{msgs:msgs.slice(-1),mode:'compact'};}
+    s.chain=chain;s.lastLen=msgs.length;this.save();return{msgs:body,mode:'miss'};}
+  fresh(id:string,msgs:Msg[]):Msg[]{return this.freshWith(id,msgs).msgs}
 }

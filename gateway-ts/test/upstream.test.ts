@@ -23,3 +23,13 @@ test('严酷:压缩请求双特征精准阻拦回空不转发',async()=>{const b
 const r=await (await post({model:'agentline/muse-spark-1.3',messages:msgs},{})).json();assert.equal(seen.length,before);assert.equal(r.choices[0].message.content,'');assert.equal(r.choices[0].finish_reason,'stop')});
 test('严酷:只有system特征不阻拦',async()=>{const before=seen.length;await post({model:'agentline/muse-spark-1.3',messages:[{role:'system',content:'You are a context summarization assistant. x'},{role:'user',content:'正常问题'}]},{'x-session-id':'sid-sum2'});assert.equal(seen.length,before+1)});
 test.after(()=>{gw.close();up.close()});
+
+test('转发带判定标记:首轮 miss 打 agentline_fresh,次轮增量不打',async()=>{const h={'x-session-id':'sid-flag'};
+await post({model:'agentline/muse-spark-1.3',messages:[{role:'user',content:'q1'}]},h);
+const first=seen[seen.length-1].body;
+assert.equal(first.agentline_fresh,true,'首轮是新会话,远端要开新会话');
+assert.deepEqual(first.messages,[{role:'user',content:'q1'}]);
+await post({model:'agentline/muse-spark-1.3',messages:[{role:'user',content:'q1'},{role:'assistant',content:'up-ok'},{role:'user',content:'q2'}]},h);
+const second=seen[seen.length-1].body;
+assert.equal(second.agentline_fresh,undefined,'命中就是增量,不能再说新会话');
+assert.deepEqual(second.messages,[{role:'assistant',content:'up-ok'},{role:'user',content:'q2'}],'只发增量(小包)')});

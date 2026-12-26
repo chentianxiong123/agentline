@@ -1,4 +1,4 @@
-// 接线员等待脚本:轮询 queue,claim 请求,seen 哈希增量打印新消息与工具差异。
+// 接线员等待脚本:轮询 queue,claim 请求,打印网关算好的增量(网关按前缀命中剥,这里不再二次去重)与工具差异。
 // 用法: node wait-req.ts [--session=<sessionId>] [--timeout=<秒>]
 //   --session 只 claim 该 sessionId 的请求(也可用 AGENTLINE_SESSION),不传则全收(旧行为)。
 //   --timeout 默认 0=无限阻塞(也可用 AGENTLINE_WAIT_TIMEOUT),>0 时超时打印 TIMEOUT 退出。
@@ -8,9 +8,7 @@ import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 const HOME = process.env.AGENTLINE_HOME || join(homedir(), 'workspace/agentline');
 const Q = join(HOME, 'queue');
-const SEEN = join(HOME, 'seen.json');
 const md5 = (s: string) => createHash('md5').update(s).digest('hex');
-const seen = new Set<string>(existsSync(SEEN) ? JSON.parse(readFileSync(SEEN, 'utf8')) : []);
 const textOf = (c: any): string => Array.isArray(c)
   ? c.filter((p: any) => p && typeof p === 'object').map((p: any) => p.text || (p.type === 'image_url' ? `[图片:${String(p.image_url?.url ?? '').slice(0, 80)}]` : '')).join(' ')
   : String(c ?? '');
@@ -50,18 +48,14 @@ while (Date.now() < deadline) {
       for (const t of diff) { const fn = t.function ?? t;
         console.log('-', fn.name, String(fn.description ?? '').slice(0, 120), 'params:', JSON.stringify(fn.parameters?.properties ?? {}).slice(0, 300)); }
     }
-    let nw = 0;
-    for (const m of msgs) {
-      const c = textOf(m.content);
-      const h = md5(String(m.role) + c);
-      if (seen.has(h)) continue;
-      seen.add(h); nw++;
-      console.log(m.role, ':', c.slice(0, 30000));
-    }
-    if (nw === 0 && msgs.length) { const m = msgs[msgs.length - 1];
-      console.log('(历史已缓存，仅重复最后一条)', m.role, ':', textOf(m.content).slice(0, 30000)); }
-    writeFileSync(SEEN, JSON.stringify([...seen].sort()));
-    appendFileSync(join(HOME, 'agentline.jsonl'), JSON.stringify({ event: 'pick', id: rid, msgs: msgs.length, cache_new: nw, cache_hit: msgs.length - nw, seen: seen.size, ts: Math.round(Date.now()) / 1000 }) + '\n');
+    /* 增量由网关算好(前缀命中):这里收到的就是要看的,不再按 md5 二次去重
+       —— 二次去重会吃掉重复文本、压缩后的全量历史、以及换线后的同一句话 */
+    const req = d.request ?? {};
+    if (req.agentline_fresh) console.log('FRESH(网关前缀没命中:这是新会话,发的是全量,旧上下文作废,要在新的 agent 会话里答)');
+    else if (req.agentline_compact) console.log('COMPACT(pi 压缩了历史:会话继续,只发最后一条)');
+    for (const m of msgs) console.log(m.role, ':', textOf(m.content).slice(0, 30000));
+    if (!msgs.length) console.log('(没有新消息)');
+    appendFileSync(join(HOME, 'agentline.jsonl'), JSON.stringify({ event: 'pick', id: rid, msgs: msgs.length, mode: req.agentline_fresh ? 'fresh' : req.agentline_compact ? 'compact' : 'delta', ts: Math.round(Date.now()) / 1000 }) + '\n');
     process.exit(0);
   }
   await new Promise(r => setTimeout(r, 300));

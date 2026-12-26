@@ -37,3 +37,11 @@ const d=fs.mkdtempSync(path.join(os.tmpdir(),'al-sess-'));process.env.AGENTLINE_
 const s=new SessionStore();s.fresh('k9',[U('a')]);
 const s2=new SessionStore();assert.deepEqual(s2.fresh('k9',[U('a'),A('b'),U('c')]).map((m:any)=>m.content),['b','c']);
 delete process.env.AGENTLINE_SEEN_FILE});
+
+/* 判定结果要能告诉远端:miss=新会话(发全量),compact=压缩(会话继续),hit=增量 */
+test('freshWith 返回判定:miss/hit/compact',()=>{const s=new SessionStore();
+assert.equal(s.freshWith('m1',[U('a')]).mode,'miss');
+assert.equal(s.freshWith('m1',[U('a'),A('b'),U('c')]).mode,'hit');
+assert.equal(s.freshWith('m1',[U(COMPACT_MARK+' …'),U('q')]).mode,'compact')});
+test('freshWith 的 msgs 与 fresh 一致',()=>{const s=new SessionStore();const h=[U('a')];
+s.fresh('m2',h);assert.deepEqual(s.freshWith('m2',[...h,A('x'),U('y')]),{msgs:[A('x'),U('y')],mode:'hit'})});
