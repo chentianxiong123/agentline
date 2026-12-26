@@ -10,13 +10,14 @@ pi → new-api → meilan 9400 网关进程(RpcOperator) ──HTTP/SSE──▶
 
 ## 服务接口（`operators/freepi-rpc/service.mjs`）
 
-会话已资源化（对齐 OpenCode serve 的颗粒度：create/list/get/delete/message/stats/abort/compact），底层全部用 pi RPC 已有命令，不改 fork、不改插件。
+会话已资源化（对齐 OpenCode serve 的颗粒度：create/list/get/delete/message/stats/abort/compact + 一条全局事件流 `/event`），底层全部用 pi RPC 已有命令，不改 fork、不改插件。
 
 | 接口 | 说明 |
 |---|---|
 | `POST /prompt {session,id,prompt,history,gen,tools,system,callback,images,stream}` | SSE：`delta` / `thinking` / `done{text,reasoning,gen,error}`；`stream:false` 时回 JSON |
 | `POST /abort {session}` | 中断当前轮 |
 | `POST /close {session}` | 关 stdin 释放槽位 |
+| **`GET /event`** | 全局事件流（SSE）：`hello` / `session.spawn` / `session.exit` / `delta` / `thinking` / `done`，20s 心跳 |
 | `GET /healthz` | `{ok,sessions,slots,uptime}` |
 | **`GET /session`** | 会话列表（session/gen/pid/busy/idle_ms/tools/thinking） |
 | **`POST /session {session?}`** | 建会话（不给 id 就生成），返回 `{session,gen,pid}` |

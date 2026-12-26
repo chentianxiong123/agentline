@@ -24,7 +24,9 @@ const CLI_ARGS = CFG.cli_args || ['--model', CFG.model || 'ling-3.1-flash'];
 const CWD = CFG.cwd || '/root';
 const TOKEN = CFG.token || '';
 const started = Date.now();
-const sessions = new Map();   // sid -> {sid,proc,buf,toolsKey,systemKey,busy,timer,lastUsed,req}
+const sessions = new Map();
+const subs = new Set();   // GET /event 的订阅者
+function emit(obj) { const line = 'data: ' + JSON.stringify(obj) + '\n\n'; for (const res of subs) { try { res.write(line) } catch { subs.delete(res) } } }   // sid -> {sid,proc,buf,toolsKey,systemKey,busy,timer,lastUsed,req}
 const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
 const json = (res, code, o) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
 
@@ -39,7 +41,7 @@ function spawnCli(s) {
       onEvent(s, ev);
     }
   });
-  p.on('close', () => { log('cli-exit', s.sid); if (s.req) finish(s, { error: 'cli exited' }); sessions.delete(s.sid); });
+  p.on('close', () => { log('cli-exit', s.sid); emit({ type: 'session.exit', session: s.sid, reason: 'cli-exit' }); if (s.req) finish(s, { error: 'cli exited' }); sessions.delete(s.sid); });
   return p;
 }
 function ensure(sid) {
@@ -55,6 +57,7 @@ function ensure(sid) {
   const s = { sid, proc: null, buf: '', toolsKey: '', systemKey: '', thinking: '', busy: false, timer: null, lastUsed: Date.now(), req: null, gen: (prev?.gen || 0) + 1, pending: new Map(), seq: 0 };
   s.proc = spawnCli(s); sessions.set(sid, s);
   log('spawn', sid, 'sessions=' + (live.length + 1) + '/' + MAX);
+  emit({ type: 'session.spawn', session: sid, gen: s.gen, pid: s.proc.pid });
   return s;
 }
 function onEvent(s, ev) {
@@ -68,8 +71,8 @@ function onEvent(s, ev) {
   const r = s.req; if (!r || r.done) return;
   if (ev.type === 'message_update') {
     const e = ev.assistantMessageEvent;
-    if (e?.type === 'text_delta') r.send({ type: 'delta', text: e.delta });
-    else if (e?.type === 'thinking_delta') r.send({ type: 'thinking', text: e.delta });
+    if (e?.type === 'text_delta') { r.send({ type: 'delta', text: e.delta }); emit({ type: 'delta', session: s.sid, text: e.delta }) }
+    else if (e?.type === 'thinking_delta') { r.send({ type: 'thinking', text: e.delta }); emit({ type: 'thinking', session: s.sid, text: e.delta }) }
   } else if (ev.type === 'agent_end' || ev.type === 'agent_settled') {
     const a = [...(ev.messages || [])].reverse().find(m => m?.role === 'assistant');
     const parts = Array.isArray(a?.content) ? a.content : [];
@@ -83,13 +86,14 @@ function onEvent(s, ev) {
 function finish(s, out) {
   const r = s.req; s.req = null; s.busy = false; s.lastUsed = Date.now(); arm(s);
   try { r.end({ gen: s.gen, ...out }); } catch {}
+  emit({ type: 'done', session: s.sid, gen: s.gen, text: out.text || '', reasoning: out.reasoning || '', finish: out.finish || '', error: out.error || '' });
 }
 function close(sid) {
   const s = sessions.get(sid); if (!s) return;
   clearTimeout(s.timer);
   try { s.proc.stdin.end(); } catch {}
   try { s.proc.kill(); } catch {}
-  sessions.delete(sid); log('close', sid);
+  sessions.delete(sid); log('close', sid); emit({ type: 'session.exit', session: sid, reason: 'close' });
 }
 function listSessions() {
   return [...sessions.values()].map(s => ({ session: s.sid, gen: s.gen, pid: s.proc.pid, busy: s.busy,
@@ -113,6 +117,15 @@ async function handle(req, res) {
   /* /healthz 不鉴权(巡检/状态脚本用),其余要 token */
   if (TOKEN && p !== '/healthz' && (req.headers.authorization || '') !== 'Bearer ' + TOKEN) return json(res, 401, { error: 'unauthorized' });
   if (req.method === 'GET' && p === '/healthz') return json(res, 200, { ok: true, sessions: sessions.size, slots: MAX, uptime: Math.round((Date.now() - started) / 1000) });
+  if (req.method === 'GET' && p === '/event') {
+    res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
+    res.write('retry: 3000\n\n');
+    res.write('data: ' + JSON.stringify({ type: 'hello', sessions: listSessions() }) + '\n\n');
+    subs.add(res);
+    const hb = setInterval(() => { try { res.write(': ping\n\n') } catch {} }, 20000); hb.unref?.();
+    res.on('close', () => { clearInterval(hb); subs.delete(res) });
+    return;
+  }
   if (req.method === 'GET' && p === '/status') return json(res, 200, { slots: MAX, sessions: [...sessions.values()].map(s => ({ sid: s.sid, busy: s.busy, idle_ms: Date.now() - s.lastUsed, pid: s.proc.pid })) });
   const q = new URLSearchParams((req.url || '').split('?')[1] || '');
   let body = ''; for await (const c of req) body += c;
@@ -128,6 +141,12 @@ async function handle(req, res) {
   const sm = p.match(/^\/session\/([^/]+)(?:\/([a-z]+))?$/);
   if (sm) {
     const sid = decodeURIComponent(sm[1]), sub = sm[2] || '';
+    if (req.method === 'POST' && sub === 'prompt') {
+      /* prompt 自动建会话(和 /prompt 一致);其余子资源要求会话已存在 */
+      b.session = sid;
+      if (!sessions.has(sid) && !ensure(sid)) return json(res, 429, { error: 'all ' + MAX + ' CLI slots busy' });
+      return promptRoute(req, res, b);
+    }
     const s = sessions.get(sid);
     if (!s || s.proc.exitCode !== null) return json(res, 404, { error: 'no such session: ' + sid });
     try {
@@ -143,7 +162,6 @@ async function handle(req, res) {
       if (req.method === 'DELETE' && !sub) { close(sid); return json(res, 200, { ok: true, session: sid }); }
       if (req.method === 'POST' && sub === 'abort') { write(s, { type: 'abort' }); return json(res, 200, { ok: true }); }
       if (req.method === 'POST' && sub === 'compact') return json(res, 200, await rpc(s, { type: 'compact', customInstructions: b.customInstructions }, 120000));
-      if (req.method === 'POST' && sub === 'prompt') { b.session = sid; return promptRoute(req, res, b); }
       return json(res, 404, { error: 'no such session sub-resource: ' + sub });
     } catch (e) { return json(res, 502, { error: String(e.message || e) }); }
   }

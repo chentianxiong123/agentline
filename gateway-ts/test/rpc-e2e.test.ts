@@ -70,3 +70,21 @@ test('DELETE /session/:id 释放,之后 404',async()=>{const j:any=await (await 
 assert.equal((await S('/session/res1')).status,404)});
 test('未知会话 404,会话接口要 token',async()=>{assert.equal((await S('/session/nope')).status,404);
 assert.equal((await fetch(SVC+'/session')).status,401)});
+
+/* ---- GET /event 全局事件流 ---- */
+test('GET /event 订阅:收到 hello/spawn/delta/done',async()=>{
+const ac=new AbortController();
+const r=await fetch(SVC+'/event',{headers:{authorization:'Bearer 123456'},signal:ac.signal});
+assert.equal(r.headers.get('content-type'),'text/event-stream');
+const reader=(r.body as any).getReader();const dec=new TextDecoder();let buf='';const seen:string[]=[];
+const pump=(async()=>{try{for(;;){const {value,done}=await reader.read();if(done)break;buf+=dec.decode(value,{stream:true});let i;
+while((i=buf.indexOf('\n\n'))>=0){const ev=buf.slice(0,i);buf=buf.slice(i+2);if(!ev.startsWith('data: '))continue;
+try{const j:any=JSON.parse(ev.slice(6));seen.push(j.type+(j.session?':'+j.session:''))}catch{}}}}catch{}})();
+await new Promise(r=>setTimeout(r,80));
+const pr=await fetch(SVC+'/session/ev1/prompt',{method:'POST',headers:{'Content-Type':'application/json',authorization:'Bearer 123456'},body:JSON.stringify({prompt:'hello event'})});
+await pr.text();
+await new Promise(r=>setTimeout(r,250));ac.abort();await pump;
+assert.ok(seen.includes('hello'),'应收到 hello');
+assert.ok(seen.includes('session.spawn:ev1'),'应收到 spawn: '+seen.join(','));
+assert.ok(seen.includes('delta:ev1'),'应收到 delta: '+seen.join(','));
+assert.ok(seen.includes('done:ev1'),'应收到 done: '+seen.join(','))});
