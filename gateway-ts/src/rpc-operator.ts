@@ -62,7 +62,8 @@ if(j.type==='delta')this.textPartial.set(rid,(this.textPartial.get(rid)||'')+Str
 else if(j.type==='thinking')this.reasoning.set(rid,(this.reasoning.get(rid)||'')+String(j.text||''));
 else if(j.type==='done'){const text=String(j.text||this.textPartial.get(rid)||''),reasoning=String(j.reasoning||this.reasoning.get(rid)||'');
 const u=this.cfg.real_usage?mapUsage(j.usage):undefined;
-this.done.set(fin(),j.error?{content:'',error:{message:String(j.error),code:'freepi_error'}}:{content:text,reasoning_content:(reasoning&&reasoning!==text)?reasoning:undefined,...(u?{usage:u}:{}),...(j.finish?{finish:String(j.finish)}:{})})}}}}
+this.done.set(fin(),j.error?{content:'',error:{message:String(j.error),code:'freepi_error'}}:{content:text,reasoning_content:(reasoning&&reasoning!==text)?reasoning:undefined,...(u?{usage:u}:{}),...(j.finish?{finish:String(j.finish)}:{})})}}}
+if(!this.done.has(fin()))this.done.set(fin(),{content:'',error:{message:'rpc_service: stream closed without done',code:'freepi_error'}})}
 catch(e){this.done.set(fin(),{content:'',error:{message:'rpc_service: '+String((e as Error).message||e),code:'freepi_error'}})}}
 /* ---------- 工具回调(网关 /tool-call 调用) ---------- */
 toolCall(name:string,args:unknown,sessionID?:string){return new Promise<string>((resolve,reject)=>{

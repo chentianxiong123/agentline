@@ -110,3 +110,16 @@ const op=new RpcOperator({...cfg,real_usage:true});const rid=op.submit({messages
 const r:any=op.poll(rid);assert.equal(r.usage,undefined,'operator 不填');
 const out:any=completion('r9',{messages:[{role:'user',content:'hi'}]} as any,r,op.profile);
 assert.ok(out.usage.prompt_tokens>=90000,'应走平台开销估算而不是假锯齿')});
+
+/* ---- 服务侧异常路径 ---- */
+test('服务 500 -> 明确错误',async()=>{stubService([],500);const{op,rid}=mk();await wait(40);
+const r:any=op.poll(rid);assert.equal(r.error.code,'freepi_error');assert.match(r.error.message,/rpc_service_500/)});
+test('SSE 流结束但没有 done -> 报 stream closed,不让网关干等',async()=>{stubService([{type:'delta',text:'半截',gen:1}]);
+const{op,rid}=mk();await wait(60);const r:any=op.poll(rid);
+assert.equal(r.error.code,'freepi_error');assert.match(r.error.message,/stream closed without done/)});
+test('两个会话并发互不串',async()=>{const calls=stubService([{type:'done',text:'A',gen:1}]);
+const a=new RpcOperator(cfg),b=new RpcOperator(cfg);
+const ra=a.submit({messages:[{role:'user',content:'qa'}]} as any,'sa');const rb=b.submit({messages:[{role:'user',content:'qb'}]} as any,'sb');await wait(40);
+assert.equal((a.poll(ra) as any).content,'A');assert.equal((b.poll(rb) as any).content,'A');
+const paths=calls.filter(c=>c.url.endsWith('/prompt')).map(c=>c.url);
+assert.ok(paths.some(u=>u.includes('/session/sa/prompt'))&&paths.some(u=>u.includes('/session/sb/prompt')),'两条会话各自打自己的路径')});

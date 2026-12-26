@@ -19,6 +19,11 @@
 - `/tool-call` 强制 token（之前局域网内任何人伪造回调就能让 pi 执行命令）；且必须能对上具体会话，否则立即 404（不再挂 300s）
 - 华为机巡检扩到 **9402 + 9403**（deveco serve 之前挂了不会自动拉起），日志轮转覆盖 deveco.log
 
+## 测试（2026-12-26 增强）
+- 254 例 / 31 文件，全 mock；新增：上游 5xx 透传、上游不可达 502、客户端断开不断服务、
+  服务 500、SSE 无 done 报错、两会话并发不串、会话 busy 429、abort 释放会话、CLI 被杀→404、
+  media 非 inline 路径、`/tool-call` 鉴权。详见 docs/TESTING.md
+
 ## 已完成（本轮）
 - 端口统一 94xx（9400 网关 / 9402 freepi / 9403 deveco；9401 muse 待切）
 - 网关进程 + 插件服务进程术语与文档（TERMS/PORTS/RPC-SERVICE-API）

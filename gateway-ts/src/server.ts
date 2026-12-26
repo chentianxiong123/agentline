@@ -55,21 +55,22 @@ await sleep(50)}
 log('timeout',{id:rid});json(res,504,{error:{message:'agent timeout: request queued, agent not awake'}})}
 /* 转发(muse 线):默认原样透传;配置 forward_usage=estimate 时把上游的 usage 换成网关的文本估算 */
 async function relay(req:Req,auth:string,res:http.ServerResponse,upstream:string,sid:string,body:any,rid:string){
-const r=await fetch(upstream+"/v1/chat/completions",{method:"POST",headers:{"Content-Type":"application/json","x-session-id":sid,authorization:auth},body:JSON.stringify(body)});
+let r:Response;
+try{r=await fetch(upstream+"/v1/chat/completions",{method:"POST",headers:{"Content-Type":"application/json","x-session-id":sid,authorization:auth},body:JSON.stringify(body)});}catch(e){log("upstream-error",{upstream,error:String((e as Error).message||e)});return json(res,502,{error:{message:"upstream unreachable: "+String((e as Error).message||e),type:"upstream_error"}})}
 const ct=r.headers.get("content-type")||"application/json";
 const mode=loadConfig().forward_usage||"upstream";
-if(mode!=="estimate"||!r.body){res.writeHead(r.status,{"Content-Type":ct});if(r.body)for await(const c of r.body)res.write(c);return res.end()}
+if(mode!=="estimate"||!r.body){res.writeHead(r.status,{"Content-Type":ct});try{if(r.body)for await(const c of r.body)if(!res.writableEnded)res.write(c)}catch{/* 客户端断开 */}return res.end()}
 const wantUsage=req.stream_options?.include_usage!==false;
 if(!ct.includes("text/event-stream")){const txt=await r.text();let j:any;try{j=JSON.parse(txt)}catch{res.writeHead(r.status,{"Content-Type":ct});return res.end(txt)}
 if(j&&typeof j==="object")j.usage=estimateUsage(req,String(j.choices?.[0]?.message?.content||""));res.writeHead(r.status,{"Content-Type":ct});return res.end(JSON.stringify(j))}
 res.writeHead(r.status,{"Content-Type":ct,"Cache-Control":"no-cache"});
 const dec=new TextDecoder();let buf="",out="",seen=false;
-for await(const c of r.body as any){buf+=dec.decode(c,{stream:true});let i;
+try{for await(const c of r.body as any){buf+=dec.decode(c,{stream:true});let i;
 while((i=buf.indexOf("\n\n"))>=0){const frame=buf.slice(0,i);buf=buf.slice(i+2);
 if(!frame.startsWith("data: ")){res.write(frame+"\n\n");continue}
 const d=frame.slice(6).trim();
 if(d==="[DONE]"){if(!seen&&wantUsage)res.write("data: "+JSON.stringify({id:"chatcmpl-"+rid,object:"chat.completion.chunk",created:Math.floor(Date.now()/1000),model:req.model,choices:[],usage:estimateUsage(req,out)})+"\n\n");res.write("data: [DONE]\n\n");continue}
 try{const j:any=JSON.parse(d);const ch=j.choices?.[0]?.delta;if(ch&&ch.content)out+=ch.content;
-if(j.usage){j.usage=estimateUsage(req,out);seen=true}res.write("data: "+JSON.stringify(j)+"\n\n")}catch{res.write(frame+"\n\n")}}}
+if(j.usage){j.usage=estimateUsage(req,out);seen=true}res.write("data: "+JSON.stringify(j)+"\n\n")}catch{res.write(frame+"\n\n")}}}}catch{/* 客户端断开或上游中止,正常结束 */}
 return res.end()}
 if(process.argv[1]&&import.meta.url===new URL('file://'+process.argv[1]).href){const srv=createServer();srv.listen(PORT,'0.0.0.0',()=>{console.log('agentline gateway-ts on 0.0.0.0:'+PORT+', queue='+QUEUE);log('start',{port:PORT,pid:process.pid,models:[...operators.ROUTES.keys()],logf:LOGF})});for(const sig of ['SIGTERM','SIGINT'])process.on(sig,()=>{/* 退出前让各线释放会话(插件服务侧 close),否则 freepi 槽位要等 idle_min */for(const op of new Set(operators.ROUTES.values()))try{(op as any).close?.()}catch{};srv.close(()=>process.exit(0));setTimeout(()=>process.exit(0),120000).unref()})}

@@ -92,3 +92,8 @@ assert.equal(op.ownsSession('sid-own'),true);assert.equal(op.ownsSession('别人
 test('real_usage:deveco 的 info.tokens 映射成 OpenAI 用量',async()=>{const m=await mockDeveco({tokens:{input:20,output:5,reasoning:2,cache:{read:100,write:10}}});const op=new DevecoOperator({url:m.url,real_usage:true} as any);
 const rid=op.submit({messages:[{role:'user',content:'q'}]},'u1');await sleep(120);const r:any=op.poll(rid);
 assert.deepEqual(r.usage,{prompt_tokens:130,completion_tokens:7,total_tokens:137,prompt_tokens_details:{cached_tokens:100},completion_tokens_details:{reasoning_tokens:2}},'total=prompt+completion');m.close()});
+
+/* ---- media 非 inline(队列线)仍落盘留路径 ---- */
+test('extractImages 非 inline 落盘并留路径标记',async()=>{const req:any={messages:[{role:'user',content:[{type:'image_url',image_url:{url:'data:image/png;base64,QUJD'}}]}]};
+const imgs=extractImages(req);assert.equal(imgs.length,0,'非 inline 不返回 base64');
+const part=req.messages[0].content[0];assert.match(part.text,/图片文件:.*\.png 用read工具看这张图/);assert.equal(req.images,undefined)});

@@ -127,3 +127,24 @@ assert.equal(ok.thinking,'high');const bad=await S('/session/inc1/thinking',{met
 /* ---- 真实用量:服务端从 CLI 的 message_end 取 usage,网关映射成 OpenAI ---- */
 test('非流式响应带真实 usage(real_usage=true)',async()=>{const r=await fetch(base+'/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json','x-session-id':'usg','authorization':'Bearer 123456'},body:JSON.stringify({model:'freepi',stream:false,messages:[{role:'user',content:'usage please'}]})});
 const j:any=await r.json();assert.equal(j.usage.prompt_tokens,17,'input10+cacheRead5+cacheWrite2');assert.equal(j.usage.completion_tokens,4,'output3+reasoning1');assert.equal(j.usage.total_tokens,j.usage.prompt_tokens+j.usage.completion_tokens);assert.equal(j.usage.prompt_tokens_details.cached_tokens,5);assert.equal(j.usage.completion_tokens_details.reasoning_tokens,1)});
+
+/* ---- 会话生命周期:忙/中止/崩溃 ---- */
+const TOOLHOLD='TOOLCALL:bash:{"command":"sleep 1"}';
+test('同一会话第二轮 -> 429 busy',async()=>{/* 走网关:工具回调才会被认领,第一轮才能真的挂住 */
+const first=await post('busy1',{messages:[{role:'user',content:TOOLHOLD}]});
+await new Promise(r=>setTimeout(r,150));
+const second=await S('/session/busy1/prompt',{method:'POST',body:JSON.stringify({prompt:'again'})});
+assert.equal(second.status,429);assert.match(await second.text(),/busy/);
+await S('/session/busy1/abort',{method:'POST'});await first.text().catch(()=>{})});
+test('abort 释放挂住的会话(之后可继续问)',async()=>{
+/* 第一轮拿到 tool_calls 后 CLI 挂在工具回调上,此时会话是 busy */
+await post('ab2',{messages:[{role:'user',content:TOOLHOLD}]});
+await new Promise(x=>setTimeout(x,150));
+assert.equal((await S('/session/ab2/prompt',{method:'POST',body:JSON.stringify({prompt:'again'})})).status,429,'挂住时应 busy');
+await S('/session/ab2/abort',{method:'POST'});
+await new Promise(x=>setTimeout(x,200));
+const after=await S('/session/ab2/prompt',{method:'POST',body:JSON.stringify({prompt:'after abort'})});
+assert.equal(after.status,200,'abort 后应能继续');assert.match(await after.text(),/ECHO:after abort/)});
+test('CLI 被杀 -> 会话消失,再问 404',async()=>{const c:any=await (await S('/session',{method:'POST',body:JSON.stringify({session:'crash1'})})).json();
+assert.ok(c.pid>0);process.kill(c.pid,'SIGKILL');await new Promise(r=>setTimeout(r,400));
+assert.equal((await S('/session/crash1')).status,404)});
