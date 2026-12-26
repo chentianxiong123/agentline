@@ -15,7 +15,7 @@ pi ──OpenAI 协议──▶ new-api(渠道24) ──▶ 网关进程(meilan:
   ├─ muse 线 ──▶ 插件服务进程(VM:9401,文件队列+接线员 wait-req/agent-answer)
   ├─ freepi 线 ──▶ 插件服务进程(华为:9402,管 free-pi-cli 池,FREEPI_RPC=1;插件在 CLI 内代理客户端工具)
   └─ deveco 线 ──▶ 插件服务进程(华为:9403 deveco serve,loopback;插件自带回调路由)
-各平台独立文档:operators/muse-queue|freepi-rpc|deveco-bridge/README.md;术语 docs/TERMS.md;端口 docs/PORTS.md;插件服务 API docs/RPC-SERVICE-API.md;总部署 docs/SKILL-DEPLOY.md;字段透传矩阵 docs/PASSTHROUGH.md;待办 docs/TODO.md;测试 docs/TESTING.md
+各平台独立文档:operators/muse-queue|freepi-rpc|deveco-bridge/README.md;术语 docs/TERMS.md;端口 docs/PORTS.md;插件服务 API docs/RPC-SERVICE-API.md;总部署 docs/SKILL-DEPLOY.md;字段透传矩阵 docs/PASSTHROUGH.md;待办 docs/TODO.md;测试 docs/TESTING.md;会话/增量 docs/SESSION.md
 ```
 
 - 网关：TypeScript 零运行时依赖(Node>=22 type stripping)，`/v1/models`、`/v1/chat/completions`、`/healthz`，

@@ -22,8 +22,7 @@ const wait=(ms=20)=>new Promise(r=>setTimeout(r,ms));
 test('submit 打服务:session/prompt/history/gen/callback(?s=)',async()=>{const calls=stubService([{type:'done',text:'ok',gen:1}]);
 const{op,rid,sid}=mk();await wait();
 const c=calls.find(x=>x.url.endsWith('/prompt'));assert.equal(c.url,'http://svc:9402/session/s/prompt','资源路径');
-assert.equal(c.body.session,sid);assert.equal(c.body.id,rid);assert.equal(c.body.prompt,'hi');
-assert.match(c.body.history,/\[user\]\nhi/);assert.equal(c.body.gen,-1);assert.equal(c.body.callback,'http://gw:8328/tool-call?s=s');
+assert.equal(c.body.session,sid);assert.equal(c.body.id,rid);assert.equal(c.body.prompt,'hi');assert.equal(c.body.fresh,true,'首轮是 miss -> 开新会话');assert.equal(c.body.callback,'http://gw:8328/tool-call?s=s');
 assert.equal(c.body.stream,true);assert.deepEqual(op.poll(rid),{content:'ok',reasoning_content:undefined})});
 test('SSE 增量累成 partial,done 落结果',async()=>{stubService([{type:'thinking',text:'想',gen:1},{type:'delta',text:'你',gen:1},{type:'delta',text:'好',gen:1},{type:'done',text:'你好',reasoning:'想',gen:1}]);
 const{op,rid}=mk();await wait(40);
@@ -31,10 +30,14 @@ assert.deepEqual(op.poll(rid),{content:'你好',reasoning_content:'想'})});
 test('done 带 error -> 回 freepi_error 不空回',async()=>{stubService([{type:'done',error:'409: 4 sessions busy',gen:1}]);
 const{op,rid}=mk();await wait();const r:any=op.poll(rid);assert.equal(r.content,'');assert.equal(r.error.code,'freepi_error');assert.match(r.error.message,/409/)});
 test('服务 429 透传错误',async()=>{stubService([],429);const{op,rid}=mk();await wait();const r:any=op.poll(rid);assert.equal(r.error.code,'freepi_error');assert.match(r.error.message,/rpc_service_429/)});
-test('gen 从 done 回写,下次带上',async()=>{const calls=stubService([{type:'done',text:'a',gen:7}]);
-const{op,rid}=mk();await wait(40);assert.equal((op as any).gen.get('s'),7);
+test('前缀命中:第二轮只发增量,且 fresh=false',async()=>{const calls=stubService([{type:'done',text:'a',gen:7}]);
+const{op}=mk();await wait(40);assert.equal((op as any).gen.get('s'),7);
 op.submit({messages:[{role:'user',content:'hi'},{role:'assistant',content:'a'},{role:'user',content:'next'}]} as any,'s');await wait(40);
-const last=calls.filter(x=>x.url.endsWith('/prompt')).pop();assert.equal(last.body.gen,7);assert.equal(last.body.prompt,'next')});
+const last=calls.filter(x=>x.url.endsWith('/prompt')).pop();assert.equal(last.body.prompt,'next','只发新增');assert.equal(last.body.fresh,false)});
+test('缓存链不是前缀 -> miss,发全量且 fresh=true',async()=>{const calls=stubService([{type:'done',text:'a',gen:7}]);
+const{op}=mk();await wait(40);
+op.submit({messages:[{role:'user',content:'完全不同的开头'},{role:'user',content:'next'}]} as any,'s');await wait(40);
+const last=calls.filter(x=>x.url.endsWith('/prompt')).pop();assert.equal(last.body.fresh,true);assert.match(last.body.prompt,/完全不同的开头/)});
 test('工具回调推 tool_calls,结果回程 resolve 并继续同一轮',async()=>{const calls=stubService([{type:'done',text:'done',gen:1}]);
 const{op,rid}=mk();await wait(40);const p=op.toolCall('bash',{command:'ls'},'s');
 const first:any=op.poll(rid);assert.equal(first.tool_calls.length,1);
@@ -66,10 +69,10 @@ op.submit({messages:[{role:'user',content:'看图'}],images:[img]} as any,'s2');
 const c=calls.find(x=>x.url.endsWith('/prompt'));assert.deepEqual(c.body.images,[img])});
 
 /* ---------- 透传:工具轨迹 / 多 system / thinking ---------- */
-test('history 带工具调用与工具结果',async()=>{const calls=stubService([{type:'done',text:'ok',gen:1}]);const{op}=mk();await wait();
+test('全量历史(miss)带工具调用与工具结果',async()=>{const calls=stubService([{type:'done',text:'ok',gen:1}]);const{op}=mk();await wait();
 op.submit({messages:[{role:'user',content:'q1'},{role:'assistant',content:'',tool_calls:[{id:'t1',type:'function',function:{name:'bash',arguments:'{"command":"ls"}'}}]},{role:'tool',content:'file.txt'},{role:'user',content:'q2'}]} as any,'s3');await wait();
 const c=calls.filter(x=>x.url.endsWith('/prompt')).pop();
-assert.match(c.body.history,/\[tool call bash\] \{"command":"ls"\}/);assert.match(c.body.history,/\[tool result\]\nfile\.txt/)});
+assert.match(c.body.prompt,/\[tool call bash\] \{"command":"ls"\}/);assert.match(c.body.prompt,/\[tool result\]\nfile\.txt/)});
 test('多条 system 一起透传',async()=>{const calls=stubService([{type:'done',text:'ok',gen:1}]);const{op}=mk();await wait();
 op.submit({messages:[{role:'system',content:'S1'},{role:'system',content:'S2'},{role:'user',content:'q'}]} as any,'s4');await wait();
 assert.equal(calls.filter(x=>x.url.endsWith('/prompt')).pop().body.system,'S1\n\nS2')});
@@ -80,10 +83,10 @@ op.submit({messages:[{role:'user',content:'q'}],reasoning:{effort:'low'}} as any
 assert.equal(calls.filter(x=>x.url.endsWith('/prompt')).pop().body.thinking,'low')});
 
 /* ---------- 细节:历史截断 / 超时 ---------- */
-test('超长历史保尾部并带省略标记',async()=>{const calls=stubService([{type:'done',text:'ok',gen:1}]);const{op}=mk();await wait();
+test('全量历史超长时保尾部并带省略标记',async()=>{const calls=stubService([{type:'done',text:'ok',gen:1}]);const{op}=mk();await wait();
 const big='x'.repeat(150000);const msgs:any[]=[{role:'user',content:big},{role:'assistant',content:'a'},{role:'user',content:big},{role:'user',content:'tail'}];
 op.submit({messages:msgs} as any,'s9');await wait();
-const h=calls.filter(x=>x.url.endsWith('/prompt')).pop().body.history as string;
+const h=calls.filter(x=>x.url.endsWith('/prompt')).pop().body.prompt as string;
 assert.ok(h.length<=200000+30,'截到 200k 以内: '+h.length);assert.match(h,/更早的历史已省略/);assert.match(h,/tail$/)});
 
 /* ---- 真实用量透传（默认仍是假用量） ---- */

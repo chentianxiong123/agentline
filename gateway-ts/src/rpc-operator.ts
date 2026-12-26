@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import {SessionStore} from './session.ts';
+import {ChainStore,decide,fingerprint} from './session.ts';
 import type {RpcRoute,Req,Resp} from './config.ts';
 /* RPC 线(服务版):网关 -> HTTP/SSE -> 华为机 agentline-rpc 服务 -> free-pi-cli(FREEPI_RPC=1)。
  * 进程池/槽位/空闲回收都在服务里;网关只负责:
@@ -17,7 +17,7 @@ return{prompt_tokens:prompt,completion_tokens:completion,total_tokens:prompt+com
 prompt_tokens_details:{cached_tokens:cr},completion_tokens_details:{reasoning_tokens:rs}}}
 export class RpcOperator{guard=false;cfg:RpcRoute;profile;
 done=new Map<string,Resp>();batch:unknown[]=[];pending=new Map<string,Slot>();pendingSid=new Map<string,string>();batchT=0;expected=0;
-sessions=new SessionStore();alias=new Map<string,string>();curRid=new Map<string,string>();gen=new Map<string,number>();
+store=new ChainStore();alias=new Map<string,string>();curRid=new Map<string,string>();gen=new Map<string,number>();
 textPartial=new Map<string,string>();reasoning=new Map<string,string>();
 constructor(cfg:RpcRoute){this.cfg=cfg;this.profile={platform_tokens:cfg.platform_tokens??12000,growth:true,mode:cfg.real_usage?'real':(cfg.usage_mode||'fake')}}
 partial(rid:string){return this.textPartial.get(rid)||''}
@@ -43,21 +43,23 @@ if(msgs.length&&msgs[msgs.length-1].role==='tool'){for(const m of msgs.filter(m=
 if(slot){slot.resolve(String(m.content||''));this.pending.delete(id);this.pendingSid.delete(id)}
 else for(const [k,v] of this.pending){if(!sessionId||!this.pendingSid.get(k)||this.pendingSid.get(k)===sessionId){v.resolve(String(m.content||''));this.pending.delete(k);this.pendingSid.delete(k);break}}}
 const pr=sessionId?this.curRid.get(sessionId):[...this.curRid.values()][0];if(pr)this.alias.set(pr,rid);this.curRid.set(sessionId||pr||rid,rid);return rid}
-const sid=sessionId?this.sessions.ensure(sessionId):this.sessions.resolve(msgs);
-const fresh=this.sessions.fresh(sid,msgs).filter(m=>m.role==='user'||m.role==='system');
-const prompt=fresh.length?this.promptOf(fresh):this.promptOf([msgs[msgs.length-1]]);
+const sid=sessionId||fingerprint(msgs);
+const key=sid+'|rpc';const handle=String(this.gen.get(sid)??'');
+const d=decide(this.store,key,msgs,{delta:m=>this.promptOf(m),full:m=>m.length===1?this.promptOf(m):this.historyOf(m),flat:m=>this.promptOf([m])},handle);
+if(d.mode==='empty'){this.done.set(rid,{content:'',error:{message:'no new messages in this request',code:'no_new_messages'}});return rid}
+this.store.set(key,d.chain,handle);
 this.curRid.set(sid,rid);if(sessionId)this.curRid.set(sessionId,rid);this.textPartial.delete(rid);this.reasoning.delete(rid);
 const lvl=String((req as any).reasoning_effort||(req as any).reasoning?.effort||(req as any).thinking_level||'');
-const body={session:sid,id:rid,thinking:lvl,prompt,history:this.historyOf(msgs),gen:this.gen.get(sid)??-1,tools:req.tools||[],system:this.systemOf(msgs),callback:this.cb(sid),images:req.images||[],stream:true};
-this.run(sid,rid,body);return rid}
+const body={session:sid,id:rid,thinking:lvl,prompt:d.prompt,tools:req.tools||[],system:this.systemOf(msgs),callback:this.cb(sid),images:req.images||[],stream:true,fresh:d.fresh,compact:d.mode==='compact'};
+this.run(sid,rid,body,key,d.chain);return rid}
 /* SSE 消费:delta/thinking 累 partial,done 落结果 */
-async run(sid:string,rid:string,body:unknown){const fin=()=>this.finalRid(rid);
+async run(sid:string,rid:string,body:unknown,key?:string,chain?:string[]){const fin=()=>this.finalRid(rid);
 try{const r=await fetch(this.base()+'/session/'+encodeURIComponent(sid)+'/prompt',{method:'POST',headers:this.headers(),body:JSON.stringify(body)});
 if(!r.ok){const t=await r.text();this.done.set(fin(),{content:'',error:{message:`rpc_service_${r.status}: ${t.slice(0,300)}`,code:'freepi_error'}});return}
 const dec=new TextDecoder();let buf='';
 for await(const c of r.body as any){buf+=dec.decode(c,{stream:true});let i;
 while((i=buf.indexOf('\n\n'))>=0){const ev=buf.slice(0,i);buf=buf.slice(i+2);if(!ev.startsWith('data: '))continue;let j:any;try{j=JSON.parse(ev.slice(6))}catch{continue}
-if(j.gen!==undefined)this.gen.set(sid,Number(j.gen));
+if(j.gen!==undefined){this.gen.set(sid,Number(j.gen));if(key)this.store.set(key,chain||[],String(j.gen),j.text||'')}
 if(j.type==='delta')this.textPartial.set(rid,(this.textPartial.get(rid)||'')+String(j.text||''));
 else if(j.type==='thinking')this.reasoning.set(rid,(this.reasoning.get(rid)||'')+String(j.text||''));
 else if(j.type==='done'){const text=String(j.text||this.textPartial.get(rid)||''),reasoning=String(j.reasoning||this.reasoning.get(rid)||'');

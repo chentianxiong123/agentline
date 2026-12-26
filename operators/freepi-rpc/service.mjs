@@ -48,7 +48,8 @@ function spawnCli(s) {
       onEvent(s, ev);
     }
   });
-  p.on('close', () => { log('cli-exit', s.sid); emit({ type: 'session.exit', session: s.sid, reason: 'cli-exit' }); if (s.req) finish(s, { error: 'cli exited' }); sessions.delete(s.sid); });
+  p.on('close', () => { if (sessions.get(s.sid) !== s) return; /* 已被 fresh 替换掉,别误删新会话 */
+    log('cli-exit', s.sid); emit({ type: 'session.exit', session: s.sid, reason: 'cli-exit' }); if (s.req) finish(s, { error: 'cli exited' }); sessions.delete(s.sid); });
   return p;
 }
 function ensure(sid) {
@@ -197,6 +198,8 @@ async function handle(req, res) {
 }
 async function promptRoute(req, res, b) {
   const sid = String(b.session || 'default');
+  /* fresh=true:网关判定前缀没命中,要求开新会话 -> 先关旧 CLI,ensure 会新起一个(gen+1) */
+  if (b.fresh) { close(sid); }
   const s = ensure(sid);
   if (!s) return json(res, 429, { error: 'all ' + MAX + ' CLI slots busy, retry later' });
   if (s.busy) return json(res, 429, { error: 'session busy: ' + sid });
@@ -211,6 +214,8 @@ async function promptRoute(req, res, b) {
     r.end = o => json(res, 200, o);
   }
   s.req = r; s.busy = true; s.lastUsed = Date.now();
+  /* compact=true:网关识别到 pi 压缩,顺手让 CLI 也瘦身(失败不影响本轮) */
+  if (b.compact) { try { await rpc(s, { type: 'compact' }, 120000) } catch {} }
   const LEVELS = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
   const thinking = LEVELS.includes(String(b.thinking || '')) ? String(b.thinking) : '';
   if (thinking && thinking !== s.thinking) { write(s, { id: 'think-' + sid, type: 'set_thinking_level', level: thinking }); s.thinking = thinking }

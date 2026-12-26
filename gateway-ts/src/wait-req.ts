@@ -34,6 +34,7 @@ while (Date.now() < deadline) {
     const msgs = d.request?.messages ?? [];
     try { closeSync(openSync(join(Q, `${rid}.claim`), 'wx')); } catch { try{const st=statSync(join(Q,`${rid}.claim`));if(Date.now()-st.mtimeMs>120000&&!existsSync(join(Q,`${rid}.resp.json`))){unlinkSync(join(Q,`${rid}.claim`));closeSync(openSync(join(Q,`${rid}.claim`),'wx'));}else continue;}catch{continue;} }
     console.log('ID', rid, 'SESSION', d.sessionId ?? '(none)');
+    if (d.fresh) console.log('FRESH(前缀未命中:这条要在新的 agent 会话里答,不要沿用旧上下文)');
     const tools = d.request?.tools ?? [];
     const tf = join(HOME, 'tools.seen.json');
     const seenT: Record<string, string> = existsSync(tf) ? JSON.parse(readFileSync(tf, 'utf8')) : {};

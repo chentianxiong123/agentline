@@ -1,7 +1,7 @@
 import http from 'node:http';
 import {QUEUE,TOKEN,PORT,TIMEOUT,LOGF,loadConfig,type Req} from './config.ts'; import {log} from './log.ts'; import {estimateUsage} from './usage.ts'; import crypto from 'node:crypto';
 import {extractImages} from './media.ts'; import {check as guardCheck} from './guard.ts';
-import * as transport from './transport.ts'; import * as protocol from './protocol.ts'; import * as operators from './operators.ts'; import {SessionStore,sessionIdFromHeaders} from './session.ts'; import {MotherOperator} from './mother.ts'; import {parseRoutes,pickUpstream} from './client-gateway.ts'; const routes=parseRoutes(); const localSessions=new SessionStore(); const mother=new MotherOperator();
+import * as transport from './transport.ts'; import * as protocol from './protocol.ts'; import * as operators from './operators.ts'; import {sessionIdFromHeaders} from './session.ts'; import {MotherOperator} from './mother.ts'; import {parseRoutes,pickUpstream} from './client-gateway.ts'; const routes=parseRoutes(); const mother=new MotherOperator();
 const sleep=(ms:number)=>new Promise(r=>setTimeout(r,ms));
 function json(res:http.ServerResponse,code:number,obj:unknown){const b=JSON.stringify(obj);
 res.writeHead(code,{'Content-Type':'application/json','Content-Length':Buffer.byteLength(b)});res.end(b)}
@@ -25,10 +25,11 @@ const headerSid=sessionIdFromHeaders(req.headers);
 const localOp=operators.ROUTES.get(String(r.model||''));
 const upstream=localOp?undefined:pickUpstream(routes,r.model||'');
 if(!localOp&&!upstream)return json(res,400,{error:{message:'unknown model: '+(r.model||'(none)'),type:'unknown_model'}});const msAll=r.messages||[];const lastUser=[...msAll].reverse().find(m=>m.role==='user');const isSummary=msAll[0]?.role==='system'&&JSON.stringify(msAll[0].content||'').includes('You are a context summarization assistant.')&&/conversation to summarize|NEW conversation messages to incorporate|earlier context from an ongoing conversation/.test(JSON.stringify(lastUser?.content||''));if(isSummary){log('compaction-intercept',{model:r.model,msgs:msAll.length});const u={prompt_tokens:0,completion_tokens:0,total_tokens:0};if(r.stream){res.writeHead(200,{'Content-Type':'text/event-stream'});res.write('data: '+JSON.stringify({id:'chatcmpl-compact',object:'chat.completion.chunk',created:0,model:r.model,choices:[{index:0,delta:{role:'assistant',content:''},finish_reason:null}]})+'\n\n');res.write('data: '+JSON.stringify({id:'chatcmpl-compact',object:'chat.completion.chunk',created:0,model:r.model,choices:[{index:0,delta:{},finish_reason:'stop'}],usage:u})+'\n\n');res.write('data: [DONE]\n\n');return res.end();}return json(res,200,{id:'chatcmpl-compact',object:'chat.completion',created:0,model:r.model,choices:[{index:0,message:{role:'assistant',content:''},finish_reason:'stop'}],usage:u});}if(upstream){const ms=msAll;
-if(!headerSid)return json(res,400,{error:{message:'missing x-session-id header (strict mode)',type:'missing_session_id'}});const sid=localSessions.ensure(headerSid);
-mother.ensure(sid);const f=localSessions.fresh(sid,ms);if(!headerSid)log("no-session-id",{sid,total:ms.length,fresh:f.length,note:"缺 x-session-id,回落指纹"});
+if(!headerSid)return json(res,400,{error:{message:'missing x-session-id header (strict mode)',type:'missing_session_id'}});const sid=headerSid;
+mother.ensure(sid);if(!headerSid)log("no-session-id",{sid,total:ms.length,note:"缺 x-session-id,回落指纹"});
 const rid0=crypto.randomUUID().replace(/-/g,'').slice(0,16);
-return relay(r,req.headers.authorization||'',res,upstream,sid,{...r,messages:(()=>{const out=f.length?[...f]:ms.slice(-1);const sys=ms.find(m=>m.role==='system');if(sys&&/deepseek-v4|freepi/i.test(String(r.model||''))&&!out.includes(sys))out.unshift(sys);return out})()},rid0);}
+/* 转发:发全量,由上游插件服务自己按"前缀缓存命中/未命中"决定增量还是开新会话 */
+return relay(r,req.headers.authorization||'',res,upstream,sid,{...r,messages:(()=>{const out=[...ms];const sys=ms.find(m=>m.role==='system');if(sys&&/deepseek-v4|freepi/i.test(String(r.model||''))&&!out.includes(sys))out.unshift(sys);return out})()},rid0);}
 const op=localOp||operators.route(r.model);extractImages(r,{inline:op instanceof operators.RpcOperator||op instanceof operators.DevecoOperator});
 if(op.guard&&!guardCheck(r.messages||[]))return json(res,409,{error:{message:'cache miss: unknown session rejected',type:'cache_miss',code:'session_not_cached'}});
 const rid=op.submit(r,headerSid); const t0=Date.now();res.on('close',()=>{if(!res.writableEnded)(op as any).abort?.(rid)});
