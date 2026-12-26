@@ -1,8 +1,11 @@
 import crypto from 'node:crypto'; import fs from 'node:fs'; import path from 'node:path';
 export type Msg={role:string;content?:unknown};
 export const msgHash=(m:Msg)=>crypto.createHash('md5').update(m.role+JSON.stringify(m.content||'')).digest('hex');
-export const fingerprint=(msgs:Msg[])=>crypto.createHash('md5').update(msgs.slice(0,3).map(msgHash).join(',')).digest('hex').slice(0,16);
-/* pi 压缩后会在历史开头写这句,用来识别"同一次对话被压缩了",不能当成新会话 */
+/* 没带 x-session-id 时的会话绑定:用"第一条 user 消息"(追加/压缩都不变,换会话才变)。
+   不用前 3 条:追加一条就把指纹换了,同一会话会被当成新会话(每次全量,慢) */
+export const fingerprint=(msgs:Msg[])=>{const first=msgs.find(m=>m.role==='user')||msgs[0]||{role:'',content:''};
+  return crypto.createHash('md5').update(msgHash(first as Msg)).digest('hex').slice(0,16)};
+/* pi 压缩后会在历史开头写这句:同一次对话被压缩了,不是新会话 */
 export const COMPACT_MARK='The conversation history before this point was compacted';
 export const bodyOf=(msgs:Msg[])=>msgs.filter(m=>m.role!=='system');
 export const chainOf=(msgs:Msg[])=>bodyOf(msgs).map(msgHash);
@@ -16,45 +19,32 @@ export function sessionIdFromHeaders(headers:Record<string,string|string[]|undef
   const id=Array.isArray(raw)?raw[0]:raw;
   if(!/^[A-Za-z0-9._-]{1,128}$/.test(id))throw new Error('invalid x-session-id header: '+JSON.stringify(id));
   return id;}
-/* 分片账本:seen=已同步过的消息哈希(旧逻辑的主体);chain=上次同步完的完整哈希链(新加,用来做前缀判定)
-   两者并存:chain 命中优先(能识别编辑/删除/压缩),chain 不在或断了就退回 seen 那套(冷分片继承/过期/上限) */
-type Shard={seen:Map<string,number>;lastLen?:number;chain?:string[]};
+/* 一个会话只记两样东西:已同步到下游的消息哈希链 + 上次历史长度(识别压缩)。
+ * 判定只有一条:缓存链必须是新链的前缀(逐条严格相等)。
+ *   命中 -> 只发尾部(小包,快)
+ *   压缩(有压缩标记,或历史骤降) -> 会话保留,只发最后一条
+ *   其他 -> 发全量(开新会话)
+ * 编辑/删除/撤回会让前缀断掉,自然走全量,不需要专门透传。 */
+type Shard={chain:string[];lastLen?:number};
 export class SessionStore{
-  sessions=new Map<string,Shard>(); file=process.env.AGENTLINE_SEEN_FILE||'';
+  sessions=new Map<string,Shard>(); file=process.env.AGENTLINE_SEEN_FILE||''; cap=+(process.env.AGENTLINE_SEEN_CAP||200);
   constructor(){ if(this.file){ try{ const d=JSON.parse(fs.readFileSync(this.file,'utf8')) as Record<string,any>;
-      for(const [id,rec] of Object.entries(d)){
-        /* 兼容旧格式:老文件是 [hash,ts][] 数组;新格式是 {seen,chain,lastLen} */
-        const arr=Array.isArray(rec)?rec:(Array.isArray(rec?.seen)?rec.seen:[]);
-        this.sessions.set(id,{seen:new Map(arr as [string,number][]),chain:Array.isArray(rec?.chain)?rec.chain as string[]:undefined,lastLen:typeof rec?.lastLen==='number'?rec.lastLen:undefined});}
+      for(const [id,v] of Object.entries(d)) if(v&&Array.isArray(v.chain))
+        this.sessions.set(id,{chain:v.chain as string[],lastLen:typeof v.lastLen==='number'?v.lastLen:undefined});
     }catch(e){ if((e as NodeJS.ErrnoException).code!=='ENOENT') throw e; } } }
-  save(){ if(!this.file) return; fs.mkdirSync(path.dirname(this.file),{recursive:true});
-    const d:Record<string,{seen:[string,number][];chain?:string[];lastLen?:number}>= {};
-    for(const [id,s] of this.sessions) d[id]={seen:[...s.seen],chain:s.chain,lastLen:s.lastLen};
-    fs.writeFileSync(this.file,JSON.stringify(d)); }
-  resolve(msgs:Msg[]):string{
-    const fp=fingerprint(msgs);
-    for(const [id,s] of this.sessions){const hits=msgs.filter(m=>m.role!=='system'&&s.seen.has(msgHash(m))).length;
-      if(hits>=1)return id;}
-    if(!this.sessions.has(fp))this.sessions.set(fp,{seen:new Map()});
-    return fp;}
-  ensure(id:string){if(!this.sessions.has(id))this.sessions.set(id,{seen:new Map()});return id;}
-  fresh(id:string,msgs:Msg[]):Msg[]{this.ensure(id);const s=this.sessions.get(id)!;const now=Date.now();
+  save(){ if(!this.file) return; try{ fs.mkdirSync(path.dirname(this.file),{recursive:true});
+      const d:Record<string,Shard>={}; for(const [id,s] of this.sessions) d[id]=s;
+      fs.writeFileSync(this.file,JSON.stringify(d)); }catch(e){ console.error('session store save failed',e); } }
+  private trim(){ if(this.sessions.size<=this.cap) return;
+    for(const id of [...this.sessions.keys()].slice(0,this.sessions.size-this.cap)) this.sessions.delete(id); }
+  /* 没带 x-session-id:按会话起始指纹绑定(前 3 条;追加/压缩都不变,换会话才变) */
+  resolve(msgs:Msg[]):string{ const fp=fingerprint(msgs); this.ensure(fp); return fp; }
+  ensure(id:string){if(!this.sessions.has(id)){this.sessions.set(id,{chain:[]});this.trim()}return id;}
+  /* 返回"这条请求里还没同步给下游的消息";空数组=没有新消息(调用方决定发不发) */
+  fresh(id:string,msgs:Msg[]):Msg[]{this.ensure(id);const s=this.sessions.get(id)!;
     const chain=chainOf(msgs),body=bodyOf(msgs);
-    /* 前缀命中:上次同步的链严格是新链的前缀 -> 只发尾部(没有新消息就返回空,由调用方决定发不发)。
-       编辑/删除/撤回/换线会让前缀断掉,自动落到下面:先看压缩标记,再退回 seen 账本 */
-    if(s.chain?.length&&isPrefix(s.chain,chain)){const out=body.slice(s.chain.length);
-      s.chain=chain;s.lastLen=msgs.length;this.save();return out;}
-    /* 压缩标记:前缀断了但历史里有 pi 的压缩标记 -> 是压缩,不是新会话:保留会话,只发最后一条 */
-    if(s.chain?.length&&hasCompactionMark(msgs)){s.chain=chain;s.lastLen=msgs.length;this.save();return msgs.slice(-1);}
-    /* 以下为原逻辑,一行没动:冷分片继承 -> 过期清理 -> 上限 -> lastLen 压缩特判 -> seen 去重 */
-    if(s.seen.size===0){const body2=msgs.filter(m=>m.role!=='system');let best='';let bestHits=0;
-      for(const [oid,os] of this.sessions){if(oid===id)continue;const hits=body2.filter(m=>os.seen.has(msgHash(m))).length;if(hits>bestHits){bestHits=hits;best=oid;}}
-      if(best&&bestHits>=Math.max(3,Math.ceil(body2.length/2)))for(const [h,t] of this.sessions.get(best)!.seen)s.seen.set(h,t);}
-    for(const [h,t] of s.seen)if(now-t>7*864e5)s.seen.delete(h);const cap=+(process.env.AGENTLINE_SEEN_CAP||5000);if(s.seen.size>cap){const sorted=[...s.seen].sort((a,b)=>a[1]-b[1]);for(const [h] of sorted.slice(0,s.seen.size-cap))s.seen.delete(h)}
-    const hits=body.filter(m=>s.seen.has(msgHash(m))).length;
-    if(s.lastLen&&msgs.length<s.lastLen*0.5&&hits<body.length*0.5){s.seen.clear();for(const m of msgs)s.seen.set(msgHash(m),now);s.lastLen=msgs.length;s.chain=chain;this.save();return msgs.slice(-1);}
-    s.lastLen=msgs.length;
-    const out:Msg[]=[];
-    for(const m of msgs){const h=msgHash(m);if(!s.seen.has(h))out.push(m);s.seen.set(h,now);}
-    s.chain=chain;this.save(); return out;}
+    if(isPrefix(s.chain,chain)){const out=body.slice(s.chain.length);s.chain=chain;s.lastLen=msgs.length;this.save();return out;}
+    const shrink=!!s.lastLen&&msgs.length<s.lastLen*0.5;
+    if(s.chain.length&&(hasCompactionMark(msgs)||shrink)){s.chain=chain;s.lastLen=msgs.length;this.save();return msgs.slice(-1);}
+    s.chain=chain;s.lastLen=msgs.length;this.save();return body;}
 }
