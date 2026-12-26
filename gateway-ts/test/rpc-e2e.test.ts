@@ -48,3 +48,25 @@ assert.match(r.txt,/\|LVL:high/,'CLI 应收到 thinking level')});
 test('finish_reason 透传(length)',async()=>{const r=await fetch(base+'/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json','x-session-id':'s9',authorization:'Bearer 123456'},body:JSON.stringify({model:'freepi',stream:true,tools:TOOLS,messages:[{role:'user',content:'LONGOUT'}]})});
 const t=await r.text();assert.match(t,/"finish_reason":"length"/)});
 test.after(()=>{(route('freepi') as any)?.close?.();gw.closeAllConnections();gw.close();svc.kill('SIGKILL');});
+
+/* ---- 会话资源化(对齐 OpenCode serve 颗粒度) ---- */
+const auth={'Content-Type':'application/json',authorization:'Bearer 123456'};
+const S=(path:string,init:any={})=>fetch(SVC+path,{...init,headers:{...auth,...(init.headers||{})}});
+test('POST /session 建会话,GET /session 能列出',async()=>{const j:any=await (await S('/session',{method:'POST',body:JSON.stringify({session:'res1'})})).json();
+assert.equal(j.session,'res1');assert.ok(j.pid>0);
+const l:any=await (await S('/session')).json();assert.ok(l.sessions.some((x:any)=>x.session==='res1'))});
+test('GET /session/:id 返回 CLI 的 get_state',async()=>{const j:any=await (await S('/session/res1')).json();
+assert.equal(j.session,'res1');assert.equal(j.state.model,'fake');assert.equal(j.busy,false)});
+test('GET /session/:id/message 读历史,?last=1 读最后回复',async()=>{await read(await post('res1',{messages:[{role:'user',content:'hello'}]}));
+const j:any=await (await S('/session/res1/message')).json();assert.ok(Array.isArray(j.entries));assert.equal(j.entries.length,2);
+assert.match(j.entries[0].text,/hello/);
+const l:any=await (await S('/session/res1/message?last=1')).json();assert.match(l.text,/hello/)});
+test('GET /session/:id/stats 透传 get_session_stats',async()=>{const j:any=await (await S('/session/res1/stats')).json();assert.ok(j.messages>=2)});
+test('POST /session/:id/prompt 走同一条路',async()=>{const raw=await S('/session/res1/prompt',{method:'POST',body:JSON.stringify({messages:[{role:'user',content:'again'}]})});
+assert.equal(raw.headers.get('content-type'),'text/event-stream');
+const t=await raw.text();assert.match(t,/"type":"delta"/);assert.match(t,/ECHO:again/)});
+test('POST /session/:id/compact 调 CLI compact',async()=>{const j:any=await (await S('/session/res1/compact',{method:'POST',body:'{}'})).json();assert.equal(j.compacted,true)});
+test('DELETE /session/:id 释放,之后 404',async()=>{const j:any=await (await S('/session/res1',{method:'DELETE'})).json();assert.equal(j.ok,true);
+assert.equal((await S('/session/res1')).status,404)});
+test('未知会话 404,会话接口要 token',async()=>{assert.equal((await S('/session/nope')).status,404);
+assert.equal((await fetch(SVC+'/session')).status,401)});

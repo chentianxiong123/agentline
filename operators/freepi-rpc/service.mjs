@@ -52,12 +52,19 @@ function ensure(sid) {
     log('evict', victim.sid); close(victim.sid);
   }
   const prev = sessions.get(sid);
-  const s = { sid, proc: null, buf: '', toolsKey: '', systemKey: '', thinking: '', busy: false, timer: null, lastUsed: Date.now(), req: null, gen: (prev?.gen || 0) + 1 };
+  const s = { sid, proc: null, buf: '', toolsKey: '', systemKey: '', thinking: '', busy: false, timer: null, lastUsed: Date.now(), req: null, gen: (prev?.gen || 0) + 1, pending: new Map(), seq: 0 };
   s.proc = spawnCli(s); sessions.set(sid, s);
   log('spawn', sid, 'sessions=' + (live.length + 1) + '/' + MAX);
   return s;
 }
 function onEvent(s, ev) {
+  /* 命令应答:get_state/get_entries/get_last_assistant_text/compact/new_session 等 */
+  if (ev.type === 'response') {
+    const w = s.pending.get(ev.id); if (!w) return;
+    s.pending.delete(ev.id);
+    if (ev.success) w.resolve(ev.data ?? null); else w.reject(new Error(ev.error || 'rpc error'));
+    return;
+  }
   const r = s.req; if (!r || r.done) return;
   if (ev.type === 'message_update') {
     const e = ev.assistantMessageEvent;
@@ -84,8 +91,22 @@ function close(sid) {
   try { s.proc.kill(); } catch {}
   sessions.delete(sid); log('close', sid);
 }
+function listSessions() {
+  return [...sessions.values()].map(s => ({ session: s.sid, gen: s.gen, pid: s.proc.pid, busy: s.busy,
+    idle_ms: Date.now() - s.lastUsed, tools: s.toolsKey ? JSON.parse(s.toolsKey).t.length : 0, thinking: s.thinking }));
+}
 function arm(s) { clearTimeout(s.timer); if (!IDLE) return; s.timer = setTimeout(() => { if (!s.busy) close(s.sid); }, IDLE); s.timer.unref?.(); }
 function write(s, obj) { s.proc.stdin.write(JSON.stringify(obj) + '\n'); }
+/* 带相关性的 RPC 命令:写一条命令,等同 id 的 response */
+function rpc(s, cmd, timeoutMs = 15000) {
+  return new Promise((resolve, reject) => {
+    const id = 'c' + (++s.seq);
+    const t = setTimeout(() => { s.pending.delete(id); reject(new Error('rpc timeout: ' + cmd.type)) }, timeoutMs);
+    t.unref?.();
+    s.pending.set(id, { resolve: d => { clearTimeout(t); resolve(d) }, reject: e => { clearTimeout(t); reject(e) } });
+    try { write(s, { id, ...cmd }) } catch (e) { s.pending.delete(id); clearTimeout(t); reject(e) }
+  });
+}
 
 async function handle(req, res) {
   const p = (req.url || '').split('?')[0];
@@ -93,8 +114,39 @@ async function handle(req, res) {
   if (TOKEN && p !== '/healthz' && (req.headers.authorization || '') !== 'Bearer ' + TOKEN) return json(res, 401, { error: 'unauthorized' });
   if (req.method === 'GET' && p === '/healthz') return json(res, 200, { ok: true, sessions: sessions.size, slots: MAX, uptime: Math.round((Date.now() - started) / 1000) });
   if (req.method === 'GET' && p === '/status') return json(res, 200, { slots: MAX, sessions: [...sessions.values()].map(s => ({ sid: s.sid, busy: s.busy, idle_ms: Date.now() - s.lastUsed, pid: s.proc.pid })) });
+  const q = new URLSearchParams((req.url || '').split('?')[1] || '');
   let body = ''; for await (const c of req) body += c;
   let b = {}; try { b = JSON.parse(body || '{}'); } catch { return json(res, 400, { error: 'bad json' }); }
+  /* ---- 会话资源化(对齐 OpenCode serve 的颗粒度) ---- */
+  if (p === '/session' && req.method === 'GET') return json(res, 200, { slots: MAX, sessions: listSessions() });
+  if (p === '/session' && req.method === 'POST') {
+    const sid = String(b.session || 's' + Date.now().toString(36));
+    const s = ensure(sid);
+    if (!s) return json(res, 429, { error: 'all ' + MAX + ' CLI slots busy' });
+    return json(res, 200, { session: sid, gen: s.gen, pid: s.proc.pid });
+  }
+  const sm = p.match(/^\/session\/([^/]+)(?:\/([a-z]+))?$/);
+  if (sm) {
+    const sid = decodeURIComponent(sm[1]), sub = sm[2] || '';
+    const s = sessions.get(sid);
+    if (!s || s.proc.exitCode !== null) return json(res, 404, { error: 'no such session: ' + sid });
+    try {
+      if (req.method === 'GET' && !sub) {
+        const state = await rpc(s, { type: 'get_state' }).catch(e => ({ error: String(e.message || e) }));
+        return json(res, 200, { session: sid, gen: s.gen, pid: s.proc.pid, busy: s.busy, idle_ms: Date.now() - s.lastUsed, state });
+      }
+      if (req.method === 'GET' && sub === 'message') {
+        if (q.get('last') || b.last) return json(res, 200, await rpc(s, { type: 'get_last_assistant_text' }));
+        return json(res, 200, await rpc(s, { type: 'get_entries' }));
+      }
+      if (req.method === 'GET' && sub === 'stats') return json(res, 200, await rpc(s, { type: 'get_session_stats' }));
+      if (req.method === 'DELETE' && !sub) { close(sid); return json(res, 200, { ok: true, session: sid }); }
+      if (req.method === 'POST' && sub === 'abort') { write(s, { type: 'abort' }); return json(res, 200, { ok: true }); }
+      if (req.method === 'POST' && sub === 'compact') return json(res, 200, await rpc(s, { type: 'compact', customInstructions: b.customInstructions }, 120000));
+      if (req.method === 'POST' && sub === 'prompt') { b.session = sid; return promptRoute(req, res, b); }
+      return json(res, 404, { error: 'no such session sub-resource: ' + sub });
+    } catch (e) { return json(res, 502, { error: String(e.message || e) }); }
+  }
   if (req.method === 'POST' && p === '/close') { close(String(b.session || '')); return json(res, 200, { ok: true }); }
   if (req.method === 'POST' && p === '/abort') {
     const s = sessions.get(String(b.session || ''));
@@ -102,7 +154,9 @@ async function handle(req, res) {
     return json(res, 200, { ok: true });
   }
   if (req.method !== 'POST' || p !== '/prompt') return json(res, 404, { error: 'not found' });
-
+  return promptRoute(req, res, b);
+}
+async function promptRoute(req, res, b) {
   const sid = String(b.session || 'default');
   const s = ensure(sid);
   if (!s) return json(res, 429, { error: 'all ' + MAX + ' CLI slots busy, retry later' });
@@ -131,7 +185,10 @@ async function handle(req, res) {
   /* gen 对不上(服务这边换过进程)=> 网关这次给的 history 才是完整上下文 */
   const useHistory = Number(b.gen ?? -1) !== s.gen && typeof b.history === 'string' && b.history;
   const images = Array.isArray(b.images) ? b.images : [];
-  write(s, { id: String(b.id || sid), type: 'prompt', message: String(useHistory ? b.history : (b.prompt || '')), ...(images.length ? { images } : {}) });
+  const fromMsgs = (() => { const ms = Array.isArray(b.messages) ? b.messages : []; const u = [...ms].reverse().find(m => m && m.role === 'user');
+    if (!u) return ''; return Array.isArray(u.content) ? u.content.map(x => String(x && x.text || '')).join('\n') : String(u.content || '') })();
+  const promptText = String(b.prompt || fromMsgs || '');
+  write(s, { id: String(b.id || sid), type: 'prompt', message: String(useHistory ? b.history : promptText), ...(images.length ? { images } : {}) });
 }
 
 createServer((req, res) => { handle(req, res).catch(e => { log('handler-error', e.message); try { json(res, 500, { error: String(e) }); } catch {} }); })

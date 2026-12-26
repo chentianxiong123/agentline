@@ -10,12 +10,23 @@ pi → new-api → meilan 9400 网关进程(RpcOperator) ──HTTP/SSE──▶
 
 ## 服务接口（`operators/freepi-rpc/service.mjs`）
 
+会话已资源化（对齐 OpenCode serve 的颗粒度：create/list/get/delete/message/stats/abort/compact），底层全部用 pi RPC 已有命令，不改 fork、不改插件。
+
 | 接口 | 说明 |
 |---|---|
 | `POST /prompt {session,id,prompt,history,gen,tools,system,callback,images,stream}` | SSE：`delta` / `thinking` / `done{text,reasoning,gen,error}`；`stream:false` 时回 JSON |
 | `POST /abort {session}` | 中断当前轮 |
 | `POST /close {session}` | 关 stdin 释放槽位 |
 | `GET /healthz` | `{ok,sessions,slots,uptime}` |
+| **`GET /session`** | 会话列表（session/gen/pid/busy/idle_ms/tools/thinking） |
+| **`POST /session {session?}`** | 建会话（不给 id 就生成），返回 `{session,gen,pid}` |
+| **`GET /session/:id`** | 会话详情 + CLI 的 `get_state`（model/thinkingLevel/messageCount…） |
+| **`DELETE /session/:id`** | 释放会话（关 stdin），槽位立即回收 |
+| **`GET /session/:id/message`** | 历史（CLI `get_entries`）；`?last=1` 只取最后一条回复 |
+| **`GET /session/:id/stats`** | CLI `get_session_stats` |
+| **`POST /session/:id/abort`** | 中止本轮 |
+| **`POST /session/:id/prompt`** | 同 `/prompt`（session 放在路径里） |
+| **`POST /session/:id/compact`** | CLI `compact`（超时 120s） |
 | `GET /status` | 每个 session 的 busy/idle/pid |
 
 服务内部：每 session 一条 CLI；工具清单或 system 变了才重发 `/agentline-setup`；空闲 `idle_min` 到点关 stdin；

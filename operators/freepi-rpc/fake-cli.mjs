@@ -3,7 +3,7 @@
  * - 收普通 prompt:若有 TOOLCALL:name:{json} 就"调工具"(POST callback),把结果写进回复
  * - 输出 message_update(text_delta) 与 agent_end(messages=[assistant]),与真 CLI 一致
  */
-let callback = '', buf = '', level = '';
+let callback = '', buf = '', level = '', entries = [], lastReply = '';
 const out = (o) => process.stdout.write(JSON.stringify(o) + '\n');
 const text = (d) => out({ type: 'message_update', assistantMessageEvent: { type: 'text_delta', delta: d } });
 async function run(id, message, images) {
@@ -22,6 +22,8 @@ async function run(id, message, images) {
   } else reply = 'ECHO:' + message + (images?.length ? '|IMG' + images.length : '') + (level ? '|LVL:' + level : '');
   text(reply);
   out({ type: 'message_end' });
+  entries.push({ id: 'e' + entries.length, role: 'user', text: message }, { id: 'e' + (entries.length + 1), role: 'assistant', text: reply });
+  lastReply = reply;
   out({ type: 'agent_end', messages: [{ role: 'assistant', content: [{ type: 'text', text: reply }], stopReason: /LONGOUT/.test(message) ? 'length' : 'stop' }] });
   out({ type: 'agent_settled', messages: [{ role: 'assistant', content: [{ type: 'text', text: reply }] }] });
 }
@@ -36,6 +38,13 @@ process.stdin.on('data', (d) => {
       try { callback = JSON.parse(String(ev.message).slice('/agentline-setup '.length)).callback || callback; } catch {}
       out({ type: 'response', id: ev.id, command: 'prompt', success: true, data: { disposition: 'handled' } });
     } else if (ev.type === 'prompt') run(ev.id, String(ev.message), ev.images);
+    else if (ev.type === 'get_state') out({ type: 'response', id: ev.id, command: ev.type, success: true, data: { model: 'fake', thinkingLevel: level || 'off', isStreaming: false, messageCount: entries.length, sessionId: 'fake-session' } });
+    else if (ev.type === 'get_entries') out({ type: 'response', id: ev.id, command: ev.type, success: true, data: { entries, leafId: entries.length ? entries[entries.length - 1].id : null } });
+    else if (ev.type === 'get_last_assistant_text') out({ type: 'response', id: ev.id, command: ev.type, success: true, data: { text: lastReply } });
+    else if (ev.type === 'get_session_stats') out({ type: 'response', id: ev.id, command: ev.type, success: true, data: { messages: entries.length } });
+    else if (ev.type === 'compact') out({ type: 'response', id: ev.id, command: ev.type, success: true, data: { compacted: true } });
+    else if (ev.type === 'new_session') out({ type: 'response', id: ev.id, command: ev.type, success: true, data: { ok: true } });
+    else if (ev.id && ev.type !== 'prompt') out({ type: 'response', id: ev.id, command: ev.type, success: false, error: 'unknown command: ' + ev.type });
     else if (ev.type === 'abort') out({ type: 'agent_end', messages: [{ role: 'assistant', content: [], errorMessage: 'aborted' }] });
   }
 });
