@@ -31,3 +31,14 @@
 - 插件服务会话资源化（CRUD/message/stats/abort/compact/thinking）+ `/event`（含 `?since=` 断点补发）
 - 网关改用资源化路径；网关退出时释放会话
 - 死代码清理（adapters/forward/remote-agent）、历史文档归档（docs/history/）
+
+## 前缀缓存重写（**已回滚，代码停在 6f006f7，别直接捡回来**）
+2026-12-26 晚把 `SessionStore` 整体换成 `ChainStore` 前缀缓存，同时删掉了转发路径的本地增量剥离。
+后果：muse 线队列开始收到全量历史（279 条 / 342KB），且旧的三样硬功夫一起没了：
+
+1. **冷分片继承**：新 sid 若与旧 sid 命中 ≥ max(3, 一半) 就继承 seen（下游会话被回收不丢上下文）
+2. **压缩特判**：`lastLen` 减半 + 命中 < 一半 → 清 seen、只发最后一条（压缩后保留会话）
+3. **全局哈希去重 + `resolve()` 按 seen 回推会话**
+
+已 `git revert`。若还要做前缀缓存，必须**增量叠加**：保留 `SessionStore` 全部行为，
+只把"命中判定"换成前缀（命中→delta / miss→全量 / 压缩→保留会话），并先补测试再动线上。
