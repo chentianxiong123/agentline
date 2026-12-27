@@ -7,7 +7,9 @@ function json(res:http.ServerResponse,code:number,obj:unknown){const b=JSON.stri
 res.writeHead(code,{'Content-Type':'application/json','Content-Length':Buffer.byteLength(b)});res.end(b)}
 const auth=(req:http.IncomingMessage)=>!TOKEN||req.headers.authorization==='Bearer '+TOKEN;
 async function body(req:http.IncomingMessage){const cs:Buffer[]=[];let n=0;for await(const c of req){n+=(c as Buffer).length;if(n>8*1024*1024)throw new Error('body too large');cs.push(c as Buffer);}
-return JSON.parse(Buffer.concat(cs).toString()||'{}')}
+const o=JSON.parse(Buffer.concat(cs).toString()||'{}');if(o&&typeof o==='object')Object.defineProperty(o,'__bytes',{value:n,enumerable:false});return o}
+/* 队列清理不再每请求扫目录(原来每条请求都 readdirSync 一次),改成启动+每 10 分钟 */
+transport.cleanupOld(); setInterval(()=>{try{transport.cleanupOld()}catch{}},600000).unref?.();
 export function createServer(){return http.createServer(async(req,res)=>{try{await handle(req,res)}catch(e){console.error('server error',e);if(!res.headersSent)json(res,500,{error:{message:String(e),code:'internal_error'}});else res.end()}})}
 async function handle(req:http.IncomingMessage,res:http.ServerResponse){const p=((req.url||'').split('?')[0]).replace(/\/$/,'')||'/';
 if(req.method==='GET'&&(p==='/v1/models'||p==='/models')){if(!auth(req))return json(res,401,{error:{message:'unauthorized'}});
@@ -22,12 +24,12 @@ log('tool-call-miss',{qsid,hasOp:!!op,hasToolCall:!!(op as any)?.toolCall,path:p
 return json(res,404,{error:{message:'no operator with toolCall'}})}
 if(req.method!=='POST'||!(p==='/v1/chat/completions'||p==='/chat/completions'))return json(res,404,{error:{message:'not found'}});
 if(!auth(req))return json(res,401,{error:{message:'unauthorized'}});
-const r=await body(req) as Req; transport.cleanupOld();
+const r=await body(req) as Req;
 const headerSid=sessionIdFromHeaders(req.headers);
 /* 混合模式:本地 ROUTES 有的模型就地跑 operator,否则按 AGENTLINE_ROUTES 转发(muse),都没有 400 */
 const localOp=operators.ROUTES.get(String(r.model||''));
 const upstream=localOp?undefined:pickUpstream(routes,r.model||'');
-if(!localOp&&!upstream)return json(res,400,{error:{message:'unknown model: '+(r.model||'(none)'),type:'unknown_model'}});const msAll=r.messages||[];const lastUser=[...msAll].reverse().find(m=>m.role==='user');const isSummary=msAll[0]?.role==='system'&&JSON.stringify(msAll[0].content||'').includes('You are a context summarization assistant.')&&/conversation to summarize|NEW conversation messages to incorporate|earlier context from an ongoing conversation/.test(JSON.stringify(lastUser?.content||''));if(isSummary){log('compaction-intercept',{model:r.model,msgs:msAll.length});const u={prompt_tokens:0,completion_tokens:0,total_tokens:0};if(r.stream){res.writeHead(200,{'Content-Type':'text/event-stream'});res.write('data: '+JSON.stringify({id:'chatcmpl-compact',object:'chat.completion.chunk',created:0,model:r.model,choices:[{index:0,delta:{role:'assistant',content:''},finish_reason:null}]})+'\n\n');res.write('data: '+JSON.stringify({id:'chatcmpl-compact',object:'chat.completion.chunk',created:0,model:r.model,choices:[{index:0,delta:{},finish_reason:'stop'}],usage:u})+'\n\n');res.write('data: [DONE]\n\n');return res.end();}return json(res,200,{id:'chatcmpl-compact',object:'chat.completion',created:0,model:r.model,choices:[{index:0,message:{role:'assistant',content:''},finish_reason:'stop'}],usage:u});}if(upstream){const ms=msAll;
+if(!localOp&&!upstream)return json(res,400,{error:{message:'unknown model: '+(r.model||'(none)'),type:'unknown_model'}});const msAll=r.messages||[];const lastUser=[...msAll].reverse().find(m=>m.role==='user');const sysText=String(msAll[0]?.content||''),lastText=String(lastUser?.content||'');const isSummary=msAll[0]?.role==='system'&&sysText.includes('You are a context summarization assistant.')&&/conversation to summarize|NEW conversation messages to incorporate|earlier context from an ongoing conversation/.test(lastText);if(isSummary){log('compaction-intercept',{model:r.model,msgs:msAll.length});const u={prompt_tokens:0,completion_tokens:0,total_tokens:0};if(r.stream){res.writeHead(200,{'Content-Type':'text/event-stream'});res.write('data: '+JSON.stringify({id:'chatcmpl-compact',object:'chat.completion.chunk',created:0,model:r.model,choices:[{index:0,delta:{role:'assistant',content:''},finish_reason:null}]})+'\n\n');res.write('data: '+JSON.stringify({id:'chatcmpl-compact',object:'chat.completion.chunk',created:0,model:r.model,choices:[{index:0,delta:{},finish_reason:'stop'}],usage:u})+'\n\n');res.write('data: [DONE]\n\n');return res.end();}return json(res,200,{id:'chatcmpl-compact',object:'chat.completion',created:0,model:r.model,choices:[{index:0,message:{role:'assistant',content:''},finish_reason:'stop'}],usage:u});}if(upstream){const ms=msAll;
 if(!headerSid)return json(res,400,{error:{message:'missing x-session-id header (strict mode)',type:'missing_session_id'}});const sid=localSessions.ensure(headerSid);
 mother.ensure(sid);const fw=localSessions.freshWith(sid,ms,()=>resetGrowth(Number((loadConfig().usage_estimate as any)?.compact_reset_keep??0)));const f=fw.msgs;if(!headerSid)log("no-session-id",{sid,total:ms.length,fresh:f.length,note:"缺 x-session-id,回落指纹"});
 const rid0=crypto.randomUUID().replace(/-/g,'').slice(0,16);
@@ -35,7 +37,7 @@ return relay(r,req.headers.authorization||'',res,upstream,sid,{...r,agentline_fr
 const op=localOp||operators.route(r.model);extractImages(r,{inline:op instanceof operators.RpcOperator||op instanceof operators.DevecoOperator});
 if(op.guard&&!guardCheck(r.messages||[]))return json(res,409,{error:{message:'cache miss: unknown session rejected',type:'cache_miss',code:'session_not_cached'}});
 const rid=op.submit(r,headerSid); const t0=Date.now();res.on('close',()=>{if(!res.writableEnded)(op as any).abort?.(rid)});
-log('req',{id:rid,model:r.model,sid:headerSid||'default',source:headerSid?'x-session-id':'none',msgs:(r.messages||[]).length,stream:!!r.stream,bytes:JSON.stringify(r).length});
+log('req',{id:rid,model:r.model,sid:headerSid||'default',source:headerSid?'x-session-id':'none',msgs:(r.messages||[]).length,stream:!!r.stream,bytes:(r as any).__bytes??0});
 if(r.stream){res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-cache'});
 const send=(o:unknown)=>res.write('data: '+JSON.stringify(o)+'\n\n');
 send(protocol.chunk(rid,r,{role:'assistant',content:''})); let sent=0; let sentR=0; let lastBeat=Date.now();

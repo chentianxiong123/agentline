@@ -1,6 +1,7 @@
 import crypto from 'node:crypto'; import fs from 'node:fs'; import path from 'node:path';
 export type Msg={role:string;content?:unknown};
-export const msgHash=(m:Msg)=>crypto.createHash('md5').update(m.role+JSON.stringify(m.content||'')).digest('hex');
+const textOfContent=(c:unknown)=>typeof c==='string'?c:JSON.stringify(c??'');
+export const msgHash=(m:Msg)=>crypto.createHash('md5').update(m.role+textOfContent(m.content)).digest('hex');
 /* 没带 x-session-id 时的会话绑定:用"第一条 user 消息"(追加/压缩都不变,换会话才变)。
    不用前 3 条:追加一条就把指纹换了,同一会话会被当成新会话(每次全量,慢) */
 export const fingerprint=(msgs:Msg[])=>{const first=msgs.find(m=>m.role==='user')||msgs[0]||{role:'',content:''};
@@ -10,7 +11,7 @@ export const COMPACT_MARK='The conversation history before this point was compac
 export const bodyOf=(msgs:Msg[])=>msgs.filter(m=>m.role!=='system');
 export const chainOf=(msgs:Msg[])=>bodyOf(msgs).map(msgHash);
 export const isPrefix=(a:string[],b:string[])=>a.length>0&&a.length<=b.length&&a.every((h,i)=>b[i]===h);
-export const hasCompactionMark=(msgs:Msg[])=>msgs.some(m=>JSON.stringify(m.content||'').includes(COMPACT_MARK));
+export const hasCompactionMark=(msgs:Msg[])=>msgs.some(m=>textOfContent(m.content).includes(COMPACT_MARK));
 // 会话绑定只认 x-session-id:仅 pi 的 sessionAffinityFormat=openrouter 会发这个头
 // (openai 格式发 session_id/x-session-affinity,auto 对自建 baseURL 不发,均不适配,历史见 docs/history/DUAL-GATEWAY.md)。
 // 返回 undefined=没带头(调用方走指纹回退并告警);带了但非法直接抛错,不静默吞。
@@ -32,8 +33,15 @@ export class SessionStore{
   constructor(suffix=''){ const base=process.env.AGENTLINE_SEEN_FILE||''; this.file=base?base+suffix:''; if(this.file){ try{ const d=JSON.parse(fs.readFileSync(this.file,'utf8')) as Record<string,any>;
       for(const [id,v] of Object.entries(d)) if(v&&Array.isArray(v.chain))
         this.sessions.set(id,{chain:v.chain as string[],lastLen:typeof v.lastLen==='number'?v.lastLen:undefined});
-    }catch(e){ if((e as NodeJS.ErrnoException).code!=='ENOENT') throw e; } } }
-  save(){ if(!this.file) return; try{ fs.mkdirSync(path.dirname(this.file),{recursive:true});
+    }catch(e){ if((e as NodeJS.ErrnoException).code!=='ENOENT') throw e; }
+    process.once('exit',()=>this.flushSync()); } }
+  dirty=false; timer:any=null;
+  /* 防抖落盘:每请求同步写整表会把事件循环卡住(几百 KB 序列化+写盘);
+     改为 250ms 合并写,进程退出时补一次。丢窗口只会让下次多带几条(前缀更短),不会串会话 */
+  save(){ if(!this.file) return; this.dirty=true; if(this.timer) return;
+    this.timer=setTimeout(()=>{this.timer=null;this.flushSync()},250); this.timer.unref?.(); }
+  flushSync(){ if(!this.file||!this.dirty) return; this.dirty=false;
+    try{ fs.mkdirSync(path.dirname(this.file),{recursive:true});
       const d:Record<string,Shard>={}; for(const [id,s] of this.sessions) d[id]=s;
       fs.writeFileSync(this.file,JSON.stringify(d)); }catch(e){ console.error('session store save failed',e); } }
   private trim(){ if(this.sessions.size<=this.cap) return;

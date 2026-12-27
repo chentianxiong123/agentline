@@ -21,11 +21,14 @@ const TIMEOUT_S = Number(argOf('timeout') ?? process.env.AGENTLINE_WAIT_TIMEOUT 
 if (!Number.isFinite(TIMEOUT_S) || TIMEOUT_S < 0) throw new Error(`invalid --timeout=${argOf('timeout')}`);
 const deadline = TIMEOUT_S > 0 ? Date.now() + TIMEOUT_S * 1000 : Infinity;
 while (Date.now() < deadline) {
-  let files: string[] = [];
-  try { files = readdirSync(Q).filter(f => f.endsWith('.req.json')).sort(); } catch {}
+  /* 每 300ms 扫目录:一次 readdir + 名字集合判断,避免对每个文件 existsSync/stat */
+  let names: string[] = [];
+  try { names = readdirSync(Q); } catch {}
+  const nameSet = new Set(names);
+  const files = names.filter(f => f.endsWith('.req.json')).sort();
   for (const f of files) {
     const rid = f.slice(0, -9);
-    if (existsSync(join(Q, `${rid}.resp.json`))) continue;
+    if (nameSet.has(`${rid}.resp.json`)) continue;
     let d: any;
     try { d = JSON.parse(readFileSync(join(Q, f), 'utf8')); } catch { continue; }
     if (SESSION && d.sessionId !== SESSION) continue;

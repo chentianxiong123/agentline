@@ -34,7 +34,7 @@ const after=[U(''),U('tail'),U('new-q')];assert.deepEqual(s.fresh('k8',after),[U
 assert.deepEqual(s.fresh('k8',[...after,A('a'),U('q2')]).map((m:any)=>m.content),['a','q2'])});
 test('落盘后重载还能命中',async()=>{const fs=await import('node:fs'),path=await import('node:path'),os=await import('node:os');
 const d=fs.mkdtempSync(path.join(os.tmpdir(),'al-sess-'));process.env.AGENTLINE_SEEN_FILE=path.join(d,'s.json');
-const s=new SessionStore();s.fresh('k9',[U('a')]);
+const s=new SessionStore();s.fresh('k9',[U('a')]);s.flushSync();
 const s2=new SessionStore();assert.deepEqual(s2.fresh('k9',[U('a'),A('b'),U('c')]).map((m:any)=>m.content),['b','c']);
 delete process.env.AGENTLINE_SEEN_FILE});
 
@@ -50,7 +50,7 @@ s.fresh('m2',h);assert.deepEqual(s.freshWith('m2',[...h,A('x'),U('y')]),{msgs:[A
 test('SessionStore 后缀分文件:rpc/deveco 互不覆盖',async()=>{const fs=await import('node:fs'),path=await import('node:path'),os=await import('node:os');
 const d=fs.mkdtempSync(path.join(os.tmpdir(),'al-sfx-'));process.env.AGENTLINE_SEEN_FILE=path.join(d,'seen.json');
 const a=new SessionStore('.rpc'),b=new SessionStore('.deveco');
-a.fresh('s1',[U('a')]);b.fresh('s2',[U('x')]);
+a.fresh('s1',[U('a')]);b.fresh('s2',[U('x')]);a.flushSync();b.flushSync();
 const fa=JSON.parse(fs.readFileSync(path.join(d,'seen.json.rpc'),'utf8')),fb=JSON.parse(fs.readFileSync(path.join(d,'seen.json.deveco'),'utf8'));
 assert.ok(fa.s1,'rpc 写自己的文件');assert.ok(fb.s2,'deveco 写自己的文件');assert.ok(!fa.s2&&!fb.s1,'不互相覆盖');
 delete process.env.AGENTLINE_SEEN_FILE});

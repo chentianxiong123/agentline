@@ -16,7 +16,7 @@ rid=o.submit({messages:[{role:'user',content:'a'},{role:'assistant',content:'ok'
 assert.deepEqual(calls.filter(c=>c.url.endsWith('/prompt')).map(c=>c.b.prompt),['a','b'])});
 test('content列表抽text',async()=>{const calls=stubSvc();const o=op();
 o.submit({messages:[{role:'user',content:[{type:'text',text:'x'},{type:'text',text:'y'}]}]});await sleep(40);
-assert.equal(calls[0].b.prompt,'x\ny')});
+const c=calls.find((x:any)=>String(x.url).endsWith('/prompt'));assert.equal(c.b.prompt,'x\ny')});
 test('真usage不透传(网关全假节奏)',async()=>{stubSvc('hi');const o=op();const rid=o.submit({messages:[{role:'user',content:'q'}]});await sleep(40);
 const r:any=o.poll(rid);assert.equal(r.content,'hi');assert.equal(r.usage,undefined)});
 test('msgHash 区分 role',()=>{assert.notEqual(msgHash({role:'user',content:'same'}),msgHash({role:'assistant',content:'same'}))});

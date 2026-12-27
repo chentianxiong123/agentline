@@ -19,7 +19,7 @@ export class RpcOperator{guard=false;cfg:RpcRoute;profile;
 done=new Map<string,Resp>();batches=new Map<string,{batch:unknown[];batchT:number}>();pending=new Map<string,Slot>();pendingSid=new Map<string,string>();ridSid=new Map<string,string>();expected=0;
 sb(sid:string){let e=this.batches.get(sid);if(!e){e={batch:[],batchT:0};this.batches.set(sid,e)}return e}
 sessions=new SessionStore('.rpc');alias=new Map<string,string>();curRid=new Map<string,string>();gen=new Map<string,number>();
-textPartial=new Map<string,string>();reasoning=new Map<string,string>();
+textPartial=new Map<string,string>();reasoning=new Map<string,string>();ctx=new Map<string,{sid:string;msgs:any[];prompt:string;lvl:string;req:Req}>();
 constructor(cfg:RpcRoute){this.cfg=cfg;this.profile={platform_tokens:cfg.platform_tokens??12000,growth:true,mode:cfg.real_usage?'real':(cfg.usage_mode||'fake')}}
 partial(rid:string){return this.textPartial.get(rid)||''}
 partialReasoning(rid:string){return this.reasoning.get(rid)||''}
@@ -49,10 +49,18 @@ const fresh=this.sessions.fresh(sid,msgs).filter(m=>m.role==='user'||m.role==='s
 const prompt=fresh.length?this.promptOf(fresh):this.promptOf([msgs[msgs.length-1]]);
 this.curRid.set(sid,rid);if(sessionId)this.curRid.set(sessionId,rid);this.ridSid.set(rid,sid);this.textPartial.delete(rid);this.reasoning.delete(rid);
 const lvl=String((req as any).reasoning_effort||(req as any).reasoning?.effort||(req as any).thinking_level||'');
-const body={session:sid,id:rid,thinking:lvl,prompt,history:this.historyOf(msgs),gen:this.gen.get(sid)??-1,tools:req.tools||[],system:this.systemOf(msgs),callback:this.cb(sid),images:req.images||[],stream:true};
-this.run(sid,rid,body);return rid}
+this.ctx.set(rid,{sid,msgs,prompt,lvl,req});this.run(sid,rid);return rid}
 /* SSE 消费:delta/thinking 累 partial,done 落结果 */
-async run(sid:string,rid:string,body:unknown){const fin=()=>this.finalRid(rid);
+async run(sid:string,rid:string){const fin=()=>this.finalRid(rid);
+const c=this.ctx.get(rid);if(!c){this.done.set(fin(),{content:'',error:{message:'rpc: lost request context',code:'freepi_error'}});return}
+/* 历史很大(最多20万字符):只有服务那边换过进程(gen 不匹配)才需要整段 history。
+   先轻量 GET /session 拿服务的当前 gen;相等就不序列化/不传 history;探测失败按旧行为带全量 */
+let svcGen:number|undefined;try{const pr=await fetch(this.base()+'/session',{headers:this.headers(),signal:AbortSignal.timeout(800)});
+  if(pr.ok){const pj:any=await pr.json();const me=Array.isArray(pj?.sessions)?pj.sessions.find((x:any)=>x.session===sid):undefined;if(me&&me.gen!==undefined)svcGen=Number(me.gen)}}catch{}
+const storedGen=this.gen.get(sid)??-1;const needHistory=!(svcGen!==undefined&&svcGen===storedGen);
+const body:any={session:sid,id:rid,thinking:c.lvl,prompt:c.prompt,gen:storedGen,tools:c.req.tools||[],system:this.systemOf(c.msgs),callback:this.cb(sid),images:c.req.images||[],stream:true};
+if(needHistory)body.history=this.historyOf(c.msgs);
+this.ctx.delete(rid);
 try{const r=await fetch(this.base()+'/session/'+encodeURIComponent(sid)+'/prompt',{method:'POST',headers:this.headers(),body:JSON.stringify(body)});
 if(!r.ok){const t=await r.text();this.done.set(fin(),{content:'',error:{message:`rpc_service_${r.status}: ${t.slice(0,300)}`,code:'freepi_error'}});return}
 const dec=new TextDecoder();let buf='';
@@ -73,8 +81,9 @@ const key=sessionID||'';const b=this.sb(key);if(!b.batch.length)b.batchT=Date.no
 const t=setTimeout(()=>{this.pending.delete(tc.id);this.pendingSid.delete(tc.id);const e=this.batches.get(key);if(e)e.batch=e.batch.filter((x:any)=>x.id!==tc.id);reject(new Error('tool_call_timeout: '+name))},300000);t.unref();
 this.pending.set(tc.id,{resolve:(s:string)=>{clearTimeout(t);resolve(s)},sid:key,tcId:tc.id})})}
 setExpected(n:number){this.expected=n}
-poll(rid:string){const sid=this.ridSid.get(this.finalRid(rid))||this.ridSid.get(rid)||'';const bucket=this.batches.get(sid);if(bucket&&bucket.batch.length){const b=bucket.batch.splice(0);this.expected=0;return{content:'',tool_calls:b}}
-const fin=this.finalRid(rid);const v=this.done.get(fin)||this.done.get(rid);if(v){this.done.delete(fin);this.done.delete(rid);return v}return null}
+poll(rid:string){const sid=this.ridSid.get(this.finalRid(rid))||this.ridSid.get(rid)||'';const bucket=this.batches.get(sid);if(bucket&&bucket.batch.length){const b=bucket.batch.splice(0);this.expected=0;if(!bucket.batch.length)this.batches.delete(sid);return{content:'',tool_calls:b}}
+const fin=this.finalRid(rid);const v=this.done.get(fin)||this.done.get(rid);if(v){this.done.delete(fin);this.done.delete(rid);this.drop(rid);return v}return null}
+drop(rid:string){const fin=this.finalRid(rid);for(const k of [rid,fin]){this.textPartial.delete(k);this.reasoning.delete(k);this.ridSid.delete(k);this.ctx.delete(k)}for(const[k,v]of[...this.alias])if(k===rid||k===fin||v===rid||v===fin)this.alias.delete(k)}
 abort(rid:string){const sid=[...this.curRid].find(([,r])=>r===rid||this.finalRid(r)===rid)?.[0];if(sid)this.batches.delete(sid);
 if(sid)fetch(this.base()+'/session/'+encodeURIComponent(sid)+'/abort',{method:'POST',headers:this.headers()}).catch(()=>{})}
 /* 收摊:让服务释放该 session 的 CLI 槽位 */
