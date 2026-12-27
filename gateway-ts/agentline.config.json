@@ -4,7 +4,6 @@
     {
       "models": [
         "agentline/freepi-rpc",
-        "freepi",
         "agentline/deepseek-v4-flash",
         "agentline/deepseek-v4.1-flash-1214"
       ],

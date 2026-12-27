@@ -13,7 +13,7 @@ pi 客户端 -> new-api -> 网关进程(唯一,meilan:9400) -> 各线插件服�
 
 ## 落地
 - 网关进程多路由:AGENTLINE_ROUTES=model=url,... 按模型分发;未配回退 AGENTLINE_UPSTREAM。
-- muse-spark-1.3 -> 插件服务·muse(VM);agentline/deepseek-v4-flash -> freepi 适配器。
+- agentline/muse-spark-1.3 -> 插件服务·muse(VM);agentline/deepseek-v4.1-flash-1214 -> freepi 适配器。
 
 ## 部署定版(2026-12-22)
 - meilan=本地服务器:网关进程+插件服务·freepi都部署在 meilan,setsid+supervisor.sh 30秒巡检,不用 systemd。
