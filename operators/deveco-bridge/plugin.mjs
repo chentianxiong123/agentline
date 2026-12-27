@@ -5,11 +5,11 @@
 // experimental.chat.messages.transform 里摘掉(模型看不到)并按 session 记住,
 // 工具 execute 时用 ctx.sessionID 查表回调 —— 桥(8319)就只剩回滚兜底。
 import fs from 'node:fs';
-export const MARK = '[agentline-callback]';
+const MARK = '[agentline-callback]';
 const DEFAULT_GW = (process.env.AGENTLINE_GATEWAY || 'http://127.0.0.1:8319').replace(/\/$/, '') + '/tool-call';
 const TOKEN = '__TOKEN__';
 
-export function buildPlugin(tool) {
+function buildPlugin(tool) {
   const cbBySession = new Map();   // deveco sessionID -> 网关 /tool-call 地址(可带 ?s=)
   let lastCallback = '';           // 兜底:拿不到 sessionID 时用最近一次
   const remember = (url, sid) => { if (!url) return; if (sid) cbBySession.set(String(sid), url); lastCallback = url };
@@ -51,8 +51,12 @@ export function buildPlugin(tool) {
   });
 }
 
-export const AgentLinePlugin = async (api) => {
+/* 只能有这一个 default export:deveco 的插件加载器在模块还有其它具名导出时
+   会报 "Plugin export is not a function"(2026-12-27 实测),插件整个不加载。
+   测试要用 buildPlugin/MARK 就挂在这个函数上。 */
+export default async function AgentLinePlugin(api) {
   const { tool } = await import('@opencode-ai/plugin');
   return buildPlugin(tool)(api);
-};
-export default AgentLinePlugin;
+}
+AgentLinePlugin.MARK = MARK;
+AgentLinePlugin.buildPlugin = buildPlugin;

@@ -1,7 +1,8 @@
 import test from 'node:test'; import assert from 'node:assert';
 /* 假 OpenCode 插件宿主:只提供 tool()/schema,把 plugin.mjs 的 hook 直接拿来跑 */
 process.env.AGENTLINE_GATEWAY='http://gw-default:9000';
-const {buildPlugin,MARK}=await import('../../operators/deveco-bridge/plugin.mjs');
+const {default:plugin}=await import('../../operators/deveco-bridge/plugin.mjs');
+const {buildPlugin,MARK}=(plugin as any);
 const schema={string:()=>({t:'s'}),number:()=>({t:'n',optional:()=>({t:'n?'})})};
 const tool:any=(def:any)=>def; tool.schema=schema;
 const stubFetch=()=>{const calls:any[]=[];(globalThis as any).fetch=async(url:string,init:any)=>{calls.push({url,body:JSON.parse(init.body)});return{json:async()=>({result:'R'})}};return calls};

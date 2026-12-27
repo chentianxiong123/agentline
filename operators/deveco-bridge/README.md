@@ -25,3 +25,13 @@
 - 服务端:`DEVECO_SERVER_USERNAME`(默认 `agentline`)/`DEVECO_SERVER_PASSWORD`(必设,否则启动时警告 unsecured)
 - 客户端:网关配置 `deveco[].user` / `deveco[].token`(token=密码)
 - 绑 `0.0.0.0` 才能从别的机器连;只绑 `127.0.0.1` 时远端连接会 `ECONNREFUSED`(对端回 RST,不是超时)
+
+## 两个 2026-12-27 踩过的坑（工具 ETIMEDOUT 的真凶）
+1. **插件只能有一个 default export**。模块里还有 `export const MARK` / `export function buildPlugin` 时，
+   deveco 插件加载器会报 `failed to load plugin ... Plugin export is not a function`（日志在
+   `~/.local/share/deveco/log/deveco.log`），整个插件不加载（工具、transform、permission 全没了）。
+   测试需要的 `MARK` / `buildPlugin` 挂在 default 函数上（`AgentLinePlugin.MARK`）。
+2. **`~/.config/deveco/tool/*.js` 里遗留的 `pi_bash.js`（12-22 的 8329 桥年代）会冒名顶替插件工具**。
+   它 POST 到已下线的 `192.168.123.1:8329/tool-call` → 包被防火墙丢 → 66 秒后
+   `ETIMEDOUT: Unable to connect. Is the computer able to access the url?`。
+   该目录应为空（插件已接管所有 pi_* 工具）。排查时先看 `/experimental/tool/ids` 有没有重复 pi_bash。
