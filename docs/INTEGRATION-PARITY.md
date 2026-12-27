@@ -19,7 +19,7 @@
 | 取消 | — | `{"type":"abort"}`（不杀进程，槽位靠 idle 回收） |
 | 用量 | 全假 | 全假（真 usage 不透传，见 docs/USAGE.md） |
 | 进程模型 | 1 个常驻 serve | 常驻服务管 CLI 池（槽位上限 4，满了踢最久空闲会话，`idle_min` 回收） |
-| 部署形态 | serve:9403(loopback) + 网关内 operator | 华为机服务:9402 + 30s 巡检脚本，无 tmux |
+| 部署形态 | serve:9403(0.0.0.0 + Basic) + 网关内 operator | 华为机服务:9402 + 30s 巡检脚本，无 tmux |
 | 健康检查 | 桥 `/healthz` | 服务 `/healthz` `/status` + supervisor 巡检拉起 |
 | 错误透传 | `deveco_error` | `freepi_error`（含 409 槽位原文，不再空回复） |
 | 测试手段 | 无 | `test/plugin.test.ts`（假 pi）+ `test/rpc-e2e.test.ts`（假 CLI 跑真网关） |

@@ -16,7 +16,8 @@ return{url:`http://127.0.0.1:${port}`,calls,close:()=>{s.closeAllConnections();s
 test('deveco建会话带回调头+agent+system state首轮',async()=>{const m=await mockDeveco();const op=new DevecoOperator(m.url);
 const rid=op.submit({messages:[{role:'system',content:'cwd=/x'},{role:'user',content:'q'}]},'sid1');await sleep(80);
 assert.equal(m.calls[0].url,'/session');assert.equal(m.calls[0].headers['x-agentline-callback'],'http://127.0.0.1:8329');
-assert.equal(m.calls[0].headers['x-agentline-session'],'sid1');assert.ok(m.calls[0].headers.authorization.startsWith('Bearer '));
+assert.equal(m.calls[0].headers['x-agentline-session'],'sid1');assert.ok(m.calls[0].headers.authorization.startsWith('Basic '),'deveco 用 Basic 认证(不是 Bearer)');
+assert.equal(Buffer.from(m.calls[0].headers.authorization.slice(6),'base64').toString(),'agentline:test-token','默认用户名 agentline')
 assert.equal(m.calls[1].url,'/session/ses_1/message');assert.equal(m.calls[1].body.agent,'agentline');
 assert.match(m.calls[1].body.parts[0].text,/pi client system state/);assert.match(m.calls[1].body.parts[0].text,/cwd=\/x/);
 const r=op.poll(rid) as any;assert.equal(r.content,'hi');assert.equal(r.reasoning_content,'th');

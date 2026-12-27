@@ -19,3 +19,9 @@
 内存瘦身: config 加 disabled_providers 禁掉除 deveco 外全部 provider(实测 331 个禁 330),/provider 从 9.1MB 降到约 1KB,serve RSS 456MB 降到 308MB;mcp.homegraph.enabled=false;skills 目录移走。
 
 复现顺序: 合并 deveco-agent-config.json -> 用 start-deveco-serve.sh 起 serve -> 跑 prune.py -> 重启 serve -> 起桥 server.mjs -> 插件 plugin.mjs 放 ~/.config/deveco/plugins/agentline.js。RSS 地板约 296MB(Bun 底座),--smol 无收益。
+
+## 认证(2026-12-27 起)
+`deveco serve` 用 **HTTP Basic**,不是 Bearer:
+- 服务端:`DEVECO_SERVER_USERNAME`(默认 `agentline`)/`DEVECO_SERVER_PASSWORD`(必设,否则启动时警告 unsecured)
+- 客户端:网关配置 `deveco[].user` / `deveco[].token`(token=密码)
+- 绑 `0.0.0.0` 才能从别的机器连;只绑 `127.0.0.1` 时远端连接会 `ECONNREFUSED`(对端回 RST,不是超时)

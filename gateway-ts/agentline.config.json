@@ -21,9 +21,10 @@
       ],
       "url": "http://192.168.31.253:9403",
       "callback": "http://192.168.31.213:9400/tool-call",
-      "token": "123456",
+      "token": "alv9k3m7q2x8",
       "agent": "agentline",
-      "real_usage": true
+      "real_usage": true,
+      "user": "agentline"
     }
   ],
   "forward_usage": "estimate",

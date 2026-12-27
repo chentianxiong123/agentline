@@ -50,6 +50,7 @@ growth=Math.min(Math.max(growth,0),cap);
 const step=completion+jit(500,0.6);
 try{fs.writeFileSync(GROWTHF+'.estimate',JSON.stringify({tokens:growth+step>=cap?0:Math.min(growth+step,cap)}))}catch{}}
 const overhead=platform+growth;
-const prompt=jit(Math.ceil(rawPrompt+overhead+Math.max(0,rounds-2)*bonus),jp);
+/* platform 基线是硬底:抖动不能把它抖到基线以下(压缩回落的下限就是它) */
+const prompt=Math.max(platform,jit(Math.ceil(rawPrompt+overhead+Math.max(0,rounds-2)*bonus),jp));
 return{prompt_tokens:prompt,completion_tokens:completion,total_tokens:prompt+completion,prompt_tokens_details:{cached_tokens:Math.min(jit(overhead,jp/2),prompt)}};
 }
