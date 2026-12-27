@@ -1,5 +1,5 @@
 {
-  "_readme": "网关配置。rpc/deveco 用 real_usage 透传宿主真实 token;没有 usage 通道的线(muse)用 usage_estimate 估算:prompt=文本+tools+platform+growth;completion=(正文+思考+工具参数)*completion_factor*thinking_mult+多轮加成+保底——输出必须含思考,不能只算正文。所有 usage 满足 OpenAI:total=prompt+completion。改完重启生效。",
+  "_readme": "网关配置。rpc/deveco 用 real_usage 透传宿主真实 token;没有 usage 通道的线(muse)用 usage_estimate 估算:prompt=文本+tools+platform+growth;completion=(正文+思考+工具参数)*completion_factor*thinking_mult+多轮加成+保底——输出必须含思考,不能只算正文。所有 usage 满足 OpenAI:total=prompt+completion。改完重启生效。 deveco 用 HTTP Basic:deveco[].user + deveco[].token(=DEVECO_SERVER_PASSWORD);仓库里放 CHANGE_ME,真值只写在部署机配置(或用 AGENTLINE_DEVECO_TOKEN)。",
   "rpc": [
     {
       "models": [
@@ -21,7 +21,7 @@
       ],
       "url": "http://192.168.31.253:9403",
       "callback": "http://192.168.31.213:9400/tool-call",
-      "token": "alv9k3m7q2x8",
+      "token": "CHANGE_ME",
       "agent": "agentline",
       "real_usage": true,
       "user": "agentline"
