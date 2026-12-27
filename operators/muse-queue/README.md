@@ -8,6 +8,8 @@ muse 线的**插件服务进程**：VM 上的 agentline 网关（端口 **9401**
   插件服务进程（muse:9401、freepi:9402、deveco:9403）
 - 实现：`gateway-ts/src/transport.ts` + `wait-req.ts` + `agent-answer.ts`
 - 模型：`agentline/muse-spark-1.3`
+- **长会话降智**（短会话正常，几百轮后必然敷衍，已知手段全无效，唯一解=交接会话）：见
+  [docs/MUSE-LONG-SESSION.md](../../docs/MUSE-LONG-SESSION.md)
 
 ## 部署（一体模式，2026-12-26）
 - 端口 **9401**（8317 已废弃）；supervisor 30s 巡检 9401；VM 换机后 `recover.sh` 一键拉起
