@@ -53,7 +53,7 @@ const parts:any[]=[{type:'text',text:fullPrompt}];
 for(const im of req.images||[]){const ext=(im.mimeType.split('/')[1]||'png').replace('jpeg','jpg');parts.push({type:'file',mime:im.mimeType,filename:'image.'+ext,url:`data:${im.mimeType};base64,${im.data}`})}
 /* 工具回调地址:插件读不到 HTTP 头,只能随消息带过去;插件会在 messages.transform 里摘掉 */
 const cbBase=String(this.cbBase).replace(/\/$/,'');
-if(cbBase)parts.push({type:'text',text:'[agentline-callback] '+cbBase+'/tool-call?s='+encodeURIComponent(sid)})
+if(cbBase)parts.push({type:'text',text:'[agentline-callback] '+cbBase+'?s='+encodeURIComponent(sid)})
 const r=await longFetch(this.url+'/session/'+ses+'/message',{'x-agentline-callback':this.cbBase,'x-agentline-session':sid,'Content-Type':'application/json',...(this.dauth?{authorization:this.dauth}:{})},JSON.stringify({agent:this.dagent,...(()=>{const m=this.ridModel.get(rid)||this.dmodel;return m?{model:{providerID:this.dprovider,modelID:m}}:{}})(),parts}));
 if(r.status===404&&attempt===0){this.ses.delete(sid);saveSes(this.ses);this.stopSubscribe(ses);continue}
 if(!r.ok)throw new Error('deveco_msg_'+r.status+': '+(await r.text()));const j=await r.json();

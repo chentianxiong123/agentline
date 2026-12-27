@@ -1,6 +1,6 @@
 import test from 'node:test'; import assert from 'node:assert'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import http from 'node:http';
 process.env.AGENTLINE_HOME=fs.mkdtempSync(path.join(os.tmpdir(),'al-'));
-process.env.AGENTLINE_CALLBACK_URL='http://127.0.0.1:8329';process.env.AGENTLINE_DEVECO_TOKEN='test-token';
+process.env.AGENTLINE_CALLBACK_URL='http://127.0.0.1:8329/tool-call';process.env.AGENTLINE_DEVECO_TOKEN='test-token';
 const {DevecoOperator,resetRoutes}=await import('../src/operators.ts');resetRoutes({rpc:[]});
 const sleep=(ms:number)=>new Promise(r=>setTimeout(r,ms));
 async function mockDeveco(opts:{failSession?:boolean,failMsg?:boolean;tokens?:any}={}){
@@ -15,7 +15,7 @@ await new Promise<void>(r=>s.listen(0,'127.0.0.1',r));const port=(s.address() as
 return{url:`http://127.0.0.1:${port}`,calls,close:()=>{s.closeAllConnections();s.close()}}}
 test('deveco建会话带回调头+agent+system state首轮',async()=>{const m=await mockDeveco();const op=new DevecoOperator(m.url);
 const rid=op.submit({messages:[{role:'system',content:'cwd=/x'},{role:'user',content:'q'}]},'sid1');await sleep(80);
-assert.equal(m.calls[0].url,'/session');assert.equal(m.calls[0].headers['x-agentline-callback'],'http://127.0.0.1:8329');
+assert.equal(m.calls[0].url,'/session');assert.equal(m.calls[0].headers['x-agentline-callback'],'http://127.0.0.1:8329/tool-call');
 assert.equal(m.calls[0].headers['x-agentline-session'],'sid1');assert.ok(m.calls[0].headers.authorization.startsWith('Basic '),'deveco 用 Basic 认证(不是 Bearer)');
 assert.equal(Buffer.from(m.calls[0].headers.authorization.slice(6),'base64').toString(),'agentline:test-token','默认用户名 agentline')
 assert.equal(m.calls[1].url,'/session/ses_1/message');assert.equal(m.calls[1].body.agent,'agentline');
