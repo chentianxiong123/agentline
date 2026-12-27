@@ -45,3 +45,12 @@ assert.equal(s.freshWith('m1',[U('a'),A('b'),U('c')]).mode,'hit');
 assert.equal(s.freshWith('m1',[U(COMPACT_MARK+' …'),U('q')]).mode,'compact')});
 test('freshWith 的 msgs 与 fresh 一致',()=>{const s=new SessionStore();const h=[U('a')];
 s.fresh('m2',h);assert.deepEqual(s.freshWith('m2',[...h,A('x'),U('y')]),{msgs:[A('x'),U('y')],mode:'hit'})});
+
+/* 每条线用自己的 seen 文件,不再共用一个互相覆盖 */
+test('SessionStore 后缀分文件:rpc/deveco 互不覆盖',async()=>{const fs=await import('node:fs'),path=await import('node:path'),os=await import('node:os');
+const d=fs.mkdtempSync(path.join(os.tmpdir(),'al-sfx-'));process.env.AGENTLINE_SEEN_FILE=path.join(d,'seen.json');
+const a=new SessionStore('.rpc'),b=new SessionStore('.deveco');
+a.fresh('s1',[U('a')]);b.fresh('s2',[U('x')]);
+const fa=JSON.parse(fs.readFileSync(path.join(d,'seen.json.rpc'),'utf8')),fb=JSON.parse(fs.readFileSync(path.join(d,'seen.json.deveco'),'utf8'));
+assert.ok(fa.s1,'rpc 写自己的文件');assert.ok(fb.s2,'deveco 写自己的文件');assert.ok(!fa.s2&&!fb.s1,'不互相覆盖');
+delete process.env.AGENTLINE_SEEN_FILE});

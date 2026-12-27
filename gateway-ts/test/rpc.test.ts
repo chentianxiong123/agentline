@@ -123,3 +123,24 @@ const ra=a.submit({messages:[{role:'user',content:'qa'}]} as any,'sa');const rb=
 assert.equal((a.poll(ra) as any).content,'A');assert.equal((b.poll(rb) as any).content,'A');
 const paths=calls.filter(c=>c.url.endsWith('/prompt')).map(c=>c.url);
 assert.ok(paths.some(u=>u.includes('/session/sa/prompt'))&&paths.some(u=>u.includes('/session/sb/prompt')),'两条会话各自打自己的路径')});
+
+/* 2026-12-27 静态检查修:batch 按 sid 分桶,两个会话并发工具调用不串 */
+test('并发两会话:tool_calls 各归各的会话',async()=>{stubService([{type:'done',text:'ok',gen:1}]);
+const op=new RpcOperator(cfg);
+const r1=op.submit({messages:[{role:'user',content:'a'}]} as any,'s1');
+const r2=op.submit({messages:[{role:'user',content:'b'}]} as any,'s2');
+await wait(30);
+const p1=op.toolCall('bash',{command:'ls'},'s1'), p2=op.toolCall('read',{path:'x'},'s2');
+const t1:any=op.poll(r1), t2:any=op.poll(r2);
+assert.deepEqual(t1.tool_calls.map((t:any)=>t.function.name),['bash'],'s1 只拿到自己的');
+assert.deepEqual(t2.tool_calls.map((t:any)=>t.function.name),['read'],'s2 只拿到自己的');
+op.submit({messages:[{role:'tool',tool_call_id:t1.tool_calls[0].id,content:'A'}]} as any,'s1');
+op.submit({messages:[{role:'tool',tool_call_id:t2.tool_calls[0].id,content:'B'}]} as any,'s2');
+assert.equal(await p1,'A');assert.equal(await p2,'B')});
+test('abort 只清本会话的 batch,不误伤别的会话',async()=>{stubService([{type:'done',text:'ok',gen:1}]);
+const op=new RpcOperator(cfg);
+const r1=op.submit({messages:[{role:'user',content:'a'}]} as any,'s1');
+const r2=op.submit({messages:[{role:'user',content:'b'}]} as any,'s2');await wait(30);
+op.toolCall('bash',{},'s1');op.toolCall('read',{},'s2');
+op.abort(r1);
+const t2:any=op.poll(r2);assert.deepEqual(t2.tool_calls.map((t:any)=>t.function.name),['read'],'s2 的工具调用还在')});

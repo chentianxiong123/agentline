@@ -8,7 +8,7 @@ import type {RpcRoute,Req,Resp} from './config.ts';
  *   - 工具回调:服务里插件的代理工具 POST 网关 /tool-call?s=<session>,这里推 tool_calls 给 pi,
  *     结果回程 resolve,模型在同一轮继续
  * 地址/callback/额度全在 agentline.config.json,代码里不留死地址。 */
-type Slot={resolve:(s:string)=>void};
+type Slot={resolve:(s:string)=>void;sid?:string;tcId?:string};
 /* pi 的 usage:{input,output,cacheRead,cacheWrite,reasoning,totalTokens} -> OpenAI 形状 */
 export function mapUsage(u:any){if(!u)return undefined;const inp=Number(u.input||0),cr=Number(u.cacheRead||0),cw=Number(u.cacheWrite||0),out=Number(u.output||0),rs=Number(u.reasoning||0);
 /* OpenAI 协议:total_tokens = prompt_tokens + completion_tokens;reasoning 属于输出 */
@@ -16,8 +16,9 @@ const prompt=inp+cr+cw,completion=out+rs;
 return{prompt_tokens:prompt,completion_tokens:completion,total_tokens:prompt+completion,
 prompt_tokens_details:{cached_tokens:cr},completion_tokens_details:{reasoning_tokens:rs}}}
 export class RpcOperator{guard=false;cfg:RpcRoute;profile;
-done=new Map<string,Resp>();batch:unknown[]=[];pending=new Map<string,Slot>();pendingSid=new Map<string,string>();batchT=0;expected=0;
-sessions=new SessionStore();alias=new Map<string,string>();curRid=new Map<string,string>();gen=new Map<string,number>();
+done=new Map<string,Resp>();batches=new Map<string,{batch:unknown[];batchT:number}>();pending=new Map<string,Slot>();pendingSid=new Map<string,string>();ridSid=new Map<string,string>();expected=0;
+sb(sid:string){let e=this.batches.get(sid);if(!e){e={batch:[],batchT:0};this.batches.set(sid,e)}return e}
+sessions=new SessionStore('.rpc');alias=new Map<string,string>();curRid=new Map<string,string>();gen=new Map<string,number>();
 textPartial=new Map<string,string>();reasoning=new Map<string,string>();
 constructor(cfg:RpcRoute){this.cfg=cfg;this.profile={platform_tokens:cfg.platform_tokens??12000,growth:true,mode:cfg.real_usage?'real':(cfg.usage_mode||'fake')}}
 partial(rid:string){return this.textPartial.get(rid)||''}
@@ -42,11 +43,11 @@ submit(req:Req,sessionId?:string){const rid=crypto.randomUUID().replace(/-/g,'')
 if(msgs.length&&msgs[msgs.length-1].role==='tool'){for(const m of msgs.filter(m=>m.role==='tool')){const id=(m as any).tool_call_id;const slot=id&&this.pending.get(id);
 if(slot){slot.resolve(String(m.content||''));this.pending.delete(id);this.pendingSid.delete(id)}
 else for(const [k,v] of this.pending){if(!sessionId||!this.pendingSid.get(k)||this.pendingSid.get(k)===sessionId){v.resolve(String(m.content||''));this.pending.delete(k);this.pendingSid.delete(k);break}}}
-const pr=sessionId?this.curRid.get(sessionId):[...this.curRid.values()][0];if(pr)this.alias.set(pr,rid);this.curRid.set(sessionId||pr||rid,rid);return rid}
+const pr=sessionId?this.curRid.get(sessionId):[...this.curRid.values()][0];if(pr)this.alias.set(pr,rid);this.curRid.set(sessionId||pr||rid,rid);const rsid=sessionId||pr||'';if(rsid)this.ridSid.set(rid,rsid);return rid}
 const sid=sessionId?this.sessions.ensure(sessionId):this.sessions.resolve(msgs);
 const fresh=this.sessions.fresh(sid,msgs).filter(m=>m.role==='user'||m.role==='system');
 const prompt=fresh.length?this.promptOf(fresh):this.promptOf([msgs[msgs.length-1]]);
-this.curRid.set(sid,rid);if(sessionId)this.curRid.set(sessionId,rid);this.textPartial.delete(rid);this.reasoning.delete(rid);
+this.curRid.set(sid,rid);if(sessionId)this.curRid.set(sessionId,rid);this.ridSid.set(rid,sid);this.textPartial.delete(rid);this.reasoning.delete(rid);
 const lvl=String((req as any).reasoning_effort||(req as any).reasoning?.effort||(req as any).thinking_level||'');
 const body={session:sid,id:rid,thinking:lvl,prompt,history:this.historyOf(msgs),gen:this.gen.get(sid)??-1,tools:req.tools||[],system:this.systemOf(msgs),callback:this.cb(sid),images:req.images||[],stream:true};
 this.run(sid,rid,body);return rid}
@@ -68,13 +69,13 @@ catch(e){this.done.set(fin(),{content:'',error:{message:'rpc_service: '+String((
 /* ---------- 工具回调(网关 /tool-call 调用) ---------- */
 toolCall(name:string,args:unknown,sessionID?:string){return new Promise<string>((resolve,reject)=>{
 const tc={id:'call_'+crypto.randomUUID().replace(/-/g,'').slice(0,12),type:'function',function:{name,arguments:JSON.stringify(args)}};
-if(!this.batch.length)this.batchT=Date.now();this.batch.push(tc);if(sessionID)this.pendingSid.set(tc.id,sessionID);
-const t=setTimeout(()=>{this.pending.delete(tc.id);this.pendingSid.delete(tc.id);this.batch=this.batch.filter((x:any)=>x.id!==tc.id);reject(new Error('tool_call_timeout: '+name))},300000);t.unref();
-this.pending.set(tc.id,{resolve:(s:string)=>{clearTimeout(t);resolve(s)}})})}
+const key=sessionID||'';const b=this.sb(key);if(!b.batch.length)b.batchT=Date.now();b.batch.push(tc);if(sessionID)this.pendingSid.set(tc.id,sessionID);
+const t=setTimeout(()=>{this.pending.delete(tc.id);this.pendingSid.delete(tc.id);const e=this.batches.get(key);if(e)e.batch=e.batch.filter((x:any)=>x.id!==tc.id);reject(new Error('tool_call_timeout: '+name))},300000);t.unref();
+this.pending.set(tc.id,{resolve:(s:string)=>{clearTimeout(t);resolve(s)},sid:key,tcId:tc.id})})}
 setExpected(n:number){this.expected=n}
-poll(rid:string){if(this.batch.length){const b=this.batch.splice(0);this.expected=0;return{content:'',tool_calls:b}}
+poll(rid:string){const sid=this.ridSid.get(this.finalRid(rid))||this.ridSid.get(rid)||'';const bucket=this.batches.get(sid);if(bucket&&bucket.batch.length){const b=bucket.batch.splice(0);this.expected=0;return{content:'',tool_calls:b}}
 const fin=this.finalRid(rid);const v=this.done.get(fin)||this.done.get(rid);if(v){this.done.delete(fin);this.done.delete(rid);return v}return null}
-abort(rid:string){this.batch=[];const sid=[...this.curRid].find(([,r])=>r===rid||this.finalRid(r)===rid)?.[0];
+abort(rid:string){const sid=[...this.curRid].find(([,r])=>r===rid||this.finalRid(r)===rid)?.[0];if(sid)this.batches.delete(sid);
 if(sid)fetch(this.base()+'/session/'+encodeURIComponent(sid)+'/abort',{method:'POST',headers:this.headers()}).catch(()=>{})}
 /* 收摊:让服务释放该 session 的 CLI 槽位 */
 close(){for(const sid of this.curRid.keys())fetch(this.base()+'/session/'+encodeURIComponent(sid),{method:'DELETE',headers:this.headers()}).catch(()=>{})}}

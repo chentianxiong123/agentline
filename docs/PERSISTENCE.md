@@ -8,7 +8,8 @@
 - 服务二进制全在 home(~/opt),不靠 apt/systemd
 
 ## meilan 网关进程
-- /opt/agentline-gateway 代码 + seen.json 落盘(AGENTLINE_SEEN_FILE)
+- /opt/agentline-gateway 代码 + seen 落盘(AGENTLINE_SEEN_FILE):rpc 线写 `seen.json.rpc`、deveco 线写 `seen.json.deveco`
+  (每条线独立文件,不再共用一个互相整表覆盖);deveco 会话映射 `deveco-ses.json` + `deveco-ses.json.sent.json`
 - 进程手动 setsid 启动,重启需重拉(无保活)
 
 ## ryzen

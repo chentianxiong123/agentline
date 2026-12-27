@@ -27,8 +27,9 @@ export function sessionIdFromHeaders(headers:Record<string,string|string[]|undef
  * 编辑/删除/撤回会让前缀断掉,自然走全量,不需要专门透传。 */
 type Shard={chain:string[];lastLen?:number};
 export class SessionStore{
-  sessions=new Map<string,Shard>(); file=process.env.AGENTLINE_SEEN_FILE||''; cap=+(process.env.AGENTLINE_SEEN_CAP||200);
-  constructor(){ if(this.file){ try{ const d=JSON.parse(fs.readFileSync(this.file,'utf8')) as Record<string,any>;
+  sessions=new Map<string,Shard>(); file=''; cap=+(process.env.AGENTLINE_SEEN_CAP||200);
+  /* suffix:同一网关里 rpc/deveco 各用一份账本(.rpc/.deveco),避免同一个文件互相整表覆盖 */
+  constructor(suffix=''){ const base=process.env.AGENTLINE_SEEN_FILE||''; this.file=base?base+suffix:''; if(this.file){ try{ const d=JSON.parse(fs.readFileSync(this.file,'utf8')) as Record<string,any>;
       for(const [id,v] of Object.entries(d)) if(v&&Array.isArray(v.chain))
         this.sessions.set(id,{chain:v.chain as string[],lastLen:typeof v.lastLen==='number'?v.lastLen:undefined});
     }catch(e){ if((e as NodeJS.ErrnoException).code!=='ENOENT') throw e; } } }

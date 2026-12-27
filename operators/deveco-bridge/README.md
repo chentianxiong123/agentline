@@ -35,3 +35,9 @@
    它 POST 到已下线的 `192.168.123.1:8329/tool-call` → 包被防火墙丢 → 66 秒后
    `ETIMEDOUT: Unable to connect. Is the computer able to access the url?`。
    该目录应为空（插件已接管所有 pi_* 工具）。排查时先看 `/experimental/tool/ids` 有没有重复 pi_bash。
+
+## system prompt 来自 `~/agentline-system.txt`
+插件 `experimental.chat.system.transform` 会把 deveco 自带的巨大 ArkTS 系统提示词整段替换成
+`/root/agentline-system.txt`（华为机上）。**这个文件没有自动写入方**，内容应与
+`operators/deveco-bridge/deveco-agent-config.json` 的 `agent.agentline.prompt` 保持一致
+（2026-12-27 已按后者同步过；改 prompt 时记得同时更新华为机那份，否则生效的是旧文本）。

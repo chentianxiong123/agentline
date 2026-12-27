@@ -16,7 +16,7 @@ if(req.method==='GET'&&p==='/healthz')return json(res,200,{ok:true,sha:process.e
 if(req.method==='POST'&&p==='/tool-call'){/* 工具回调(局域网):必须带网关 token,否则任何人都能让 pi 执行命令 */if(!auth(req))return json(res,401,{error:{message:'unauthorized',type:'unauthorized'}});const b=await body(req);
 const ops=[...new Set(operators.ROUTES.values())];const qs=(req.url.split('?')[1]||'');const qsid=new URLSearchParams(qs).get('s')||String(b.sessionID||'');/* 回调带 ?s=<网关session> 或 sessionID,按它精确路由 *//* 必须能对上具体会话才处理:否则伪造/过期的回调会挂 300s 占槽 */
 const op=qsid?ops.find(o=>typeof (o as any).ownsSession==='function'&&(o as any).ownsSession(qsid)):undefined;if(op?.toolCall){const t0=Date.now();log('tool-call',{qsid,op:(op as any).constructor?.name||'',name:String(b.name),sessionID:String(b.sessionID||''),from:String(req.headers['x-agentline-session']||'')});
-  try{const r=await op.toolCall(String(b.name),b.arguments||{},b.sessionID);log('tool-call-done',{qsid,ms:Date.now()-t0});return json(res,200,{result:r})}
+  try{const r=await op.toolCall(String(b.name),b.arguments||{},String(b.sessionID||qsid||''));log('tool-call-done',{qsid,ms:Date.now()-t0});return json(res,200,{result:r})}
   catch(e){log('tool-call-error',{qsid,ms:Date.now()-t0,error:String((e as Error).message||e)});return json(res,502,{error:{message:String((e as Error).message||e)}})}}
 log('tool-call-miss',{qsid,hasOp:!!op,hasToolCall:!!(op as any)?.toolCall,path:p});
 return json(res,404,{error:{message:'no operator with toolCall'}})}

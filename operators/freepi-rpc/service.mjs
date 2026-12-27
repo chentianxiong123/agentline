@@ -62,7 +62,8 @@ function ensure(sid) {
     log('evict', victim.sid); close(victim.sid);
   }
   const prev = sessions.get(sid);
-  const s = { sid, proc: null, buf: '', toolsKey: '', systemKey: '', thinking: '', busy: false, timer: null, lastUsed: Date.now(), req: null, gen: (prev?.gen || 0) + 1, pending: new Map(), seq: 0 };
+  const s = { sid, proc: null, buf: '', toolsKey: '', systemKey: '', thinking: '', busy: false, timer: null, lastUsed: Date.now(), req: null, /* gen 跨进程也必须单调递增(重启后不能回到 1),否则网关会误判"还是同一进程"而不发 history */
+    gen: (prev?.gen ?? (Date.now() * 1000)) + 1, pending: new Map(), seq: 0 };
   s.proc = spawnCli(s); sessions.set(sid, s);
   log('spawn', sid, 'sessions=' + (live.length + 1) + '/' + MAX);
   emit({ type: 'session.spawn', session: sid, gen: s.gen, pid: s.proc.pid });

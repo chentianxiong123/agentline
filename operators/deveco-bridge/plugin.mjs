@@ -6,7 +6,8 @@
 // 工具 execute 时用 ctx.sessionID 查表回调 —— 桥(8319)就只剩回滚兜底。
 import fs from 'node:fs';
 const MARK = '[agentline-callback]';
-const DEFAULT_GW = (process.env.AGENTLINE_GATEWAY || 'http://127.0.0.1:8319').replace(/\/$/, '') + '/tool-call';
+/* 没有 marker 时的兜底:只认环境变量,不再回落到已删除的 8319 桥 */
+const DEFAULT_GW = process.env.AGENTLINE_GATEWAY ? process.env.AGENTLINE_GATEWAY.replace(/\/$/, '') + '/tool-call' : '';
 const TOKEN = '__TOKEN__';
 
 function buildPlugin(tool) {
@@ -17,6 +18,7 @@ function buildPlugin(tool) {
 
   async function call(name, args, sessionID) {
     const url = cbFor(sessionID);
+    if (!url) throw new Error('agentline: no callback url (marker missing)')
     const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', authorization: 'Bearer ' + TOKEN },
       body: JSON.stringify({ name, arguments: args, sessionID }) });
     const j = await r.json();
