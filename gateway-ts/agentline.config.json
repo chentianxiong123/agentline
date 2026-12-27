@@ -17,6 +17,7 @@
   "deveco": [
     {
       "models": [
+        "agentline/DeepSeek-V4.1-Flash-1214",
         "agentline/DeepSeek-V4.1-Flash-1017"
       ],
       "url": "http://192.168.31.253:9403",
@@ -24,7 +25,9 @@
       "token": "CHANGE_ME",
       "agent": "agentline",
       "real_usage": true,
-      "user": "agentline"
+      "user": "agentline",
+      "provider": "deveco",
+      "model": "DeepSeek-V4.1-Flash-1214"
     }
   ],
   "forward_usage": "estimate",
