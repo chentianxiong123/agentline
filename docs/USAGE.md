@@ -38,11 +38,13 @@
 muse 那种“烧 token 极高、又什么都不回传”的线，纯文本估算一定偏小。所以沿用 12-20 的公式：
 
 ```
-prompt = (Σ est(messages) + est(tools) + platform_tokens) × prompt_factor
+prompt = (Σ est(messages) + est(tools)) × prompt_factor
        + platform_tokens + growth + max(0, rounds-2) × rounds_bonus
 completion = (est(正文) + est(思考) + est(工具参数)) × completion_factor × thinking_mult
            + max(0, rounds-2) × rounds_out_bonus + min_completion
-growth += completion + 500   （累积，封顶 growth_cap，到顶清零假装压缩）
+growth += completion + 500   （累积，封顶 growth_cap）
+压缩回落：pi 压缩 / 历史骤降 -> growth 归零（回到 platform 基线，不会更低）
+          —— 旧代码语义「到顶本轮报满,下轮重置假装已压缩」的扩展
 total  = prompt + completion （OpenAI 协议：total = prompt + completion）
 cached = platform_tokens + growth（且 <= prompt）
 ```

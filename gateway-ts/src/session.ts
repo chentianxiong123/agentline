@@ -41,11 +41,15 @@ export class SessionStore{
   resolve(msgs:Msg[]):string{ const fp=fingerprint(msgs); this.ensure(fp); return fp; }
   ensure(id:string){if(!this.sessions.has(id)){this.sessions.set(id,{chain:[]});this.trim()}return id;}
   /* 返回"这条请求里还没同步给下游的消息"+判定结果;空数组=没有新消息(调用方决定发不发) */
-  freshWith(id:string,msgs:Msg[]):{msgs:Msg[];mode:'hit'|'compact'|'miss'}{this.ensure(id);const s=this.sessions.get(id)!;
+  freshWith(id:string,msgs:Msg[],onCompact?:()=>void):{msgs:Msg[];mode:'hit'|'compact'|'miss'}{this.ensure(id);const s=this.sessions.get(id)!;
     const chain=chainOf(msgs),body=bodyOf(msgs);
     if(isPrefix(s.chain,chain)){const out=body.slice(s.chain.length);s.chain=chain;s.lastLen=msgs.length;this.save();return{msgs:out,mode:'hit'};}
     const shrink=!!s.lastLen&&msgs.length<s.lastLen*0.5;
-    if(s.chain.length&&(hasCompactionMark(msgs)||shrink)){s.chain=chain;s.lastLen=msgs.length;this.save();return{msgs:msgs.slice(-1),mode:'compact'};}
+    if(s.chain.length&&(hasCompactionMark(msgs)||shrink)){
+      /* 压缩后让假上下文回落(旧代码语义:归零回到 platform 基线,不更低)。回落动作由调用方注入,
+         session.ts 本身不碰配置和账本 */
+      onCompact?.();
+      s.chain=chain;s.lastLen=msgs.length;this.save();return{msgs:msgs.slice(-1),mode:'compact'};}
     s.chain=chain;s.lastLen=msgs.length;this.save();return{msgs:body,mode:'miss'};}
   fresh(id:string,msgs:Msg[]):Msg[]{return this.freshWith(id,msgs).msgs}
 }

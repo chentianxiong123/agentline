@@ -16,6 +16,16 @@ const step=FAKE_STEP+Math.floor((Math.random()-0.5)*4000);
 fs.writeFileSync(GROWTHF,JSON.stringify({tokens:cur>=FAKE_CAP?FAKE_FLOOR+Math.floor(Math.random()*3000):Math.min(cur+step,FAKE_CAP)}))}
 return{prompt_tokens:cur,completion_tokens:ct,total_tokens:cur+ct,prompt_tokens_details:{cached_tokens:cur}}}
 
+/* 压缩回落(旧代码语义):pi 压缩后 growth 归零 -> overhead 只剩 platform 基线,不会掉到更低。
+   只在撞 cap 时归零是死循环:报出去的数一直贴顶,pi 压完还是 83%,几轮又撞 99%。
+   keep=保留比例(默认 0=归零),配置 usage_estimate.compact_reset_keep 可调。 */
+export function resetGrowth(keep=0){
+  let cur=0; try{cur=JSON.parse(fs.readFileSync(GROWTHF+'.estimate','utf8')).tokens||0}catch{}
+  const v=Math.max(0,Math.round(cur*Math.max(0,Math.min(1,keep))));
+  try{fs.writeFileSync(GROWTHF+'.estimate',JSON.stringify({tokens:v}))}catch{}
+  try{fs.writeFileSync(GROWTHF,JSON.stringify({tokens:v}))}catch{}
+  return v;
+}
 /* 估算模式(无 usage 通道的线,如 muse):恢复 12-20 那版公式,并对齐 OpenAI 协议
      pt  = Σ est(messages) + est(tools)
      ct  = est(content) + est(extra)
@@ -29,7 +39,7 @@ const pf=Number(c.prompt_factor??1), cf=Number(c.completion_factor??1.5), tm=Num
 const minOut=Number(c.min_completion??200), roundsOut=Number(c.rounds_out_bonus??500);
 const msgs=(req.messages||[]) as any[];
 const text=msgs.map(m=>{const x=m&&m.content;return Array.isArray(x)?x.map((y:any)=>String(y&&y.text||'')).join('\n'):String(x||'')}).join('\n');
-const rawPrompt=(est(text)+(req.tools?est(req.tools):0)+platform)*pf;
+const rawPrompt=(est(text)+(req.tools?est(req.tools):0))*pf;
 /* 输出不能只算正文:思考/推理、工具参数、以及多轮的每轮生成都算输出,而且思考通常比正文大几倍 */
 const visible=est(content)+(extra?est(extra):0);
 const jc=Number(c.jitter??0.15), jp=Number(c.jitter_prompt??0.02);
