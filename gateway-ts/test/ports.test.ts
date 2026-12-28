@@ -3,6 +3,7 @@ import test from 'node:test'; import assert from 'node:assert'; import fs from '
 const ROOT=path.join(path.dirname(fileURLToPath(import.meta.url)),'..','..');
 const cfg=JSON.parse(fs.readFileSync(path.join(ROOT,'gateway-ts/agentline.config.json'),'utf8'));
 const svc=JSON.parse(fs.readFileSync(path.join(ROOT,'operators/freepi-rpc/service.config.json'),'utf8'));
+const freebuffSvc=JSON.parse(fs.readFileSync(path.join(ROOT,'operators/freebuff-rpc/service.config.json'),'utf8'));
 const devecoStart=fs.readFileSync(path.join(ROOT,'operators/deveco-bridge/start-deveco-serve.sh'),'utf8');
 const status=fs.readFileSync(path.join(ROOT,'gateway-ts/src/status.ts'),'utf8');
 const port=(u:string)=>Number(new URL(u).port);
@@ -11,4 +12,5 @@ assert.equal(p1,p2,'rpc/deveco 回调必须指同一个网关端口');assert.mat
 test('rpc 服务端口:config.url 与 service.config.json 一致',()=>{assert.equal(port(cfg.rpc[0].url),svc.port)});
 test('deveco serve 端口:config.url 与启动脚本 --port 一致',()=>{const m=devecoStart.match(/--port=(\d+)/);
 assert.ok(m,'启动脚本应有 --port');assert.equal(port(cfg.deveco[0].url),Number(m![1]))});
-test('端口段统一 94xx',()=>{for(const p of [port(cfg.rpc[0].url),port(cfg.deveco[0].url),svc.port])assert.match(String(p),/^94\d\d$/,p+' 不在 94xx 段')});
+test('端口段统一 94xx',()=>{for(const p of [port(cfg.rpc[0].url),port(cfg.deveco[0].url),svc.port,freebuffSvc.port])assert.match(String(p),/^94\d\d$/,p+' 不在 94xx 段')});
+test('freebuff 服务端口独立且 94xx',()=>{assert.match(String(freebuffSvc.port),/^94\d\d$/);assert.notEqual(freebuffSvc.port,svc.port);assert.equal(freebuffSvc.cli_args?.[0],'--rpc')});

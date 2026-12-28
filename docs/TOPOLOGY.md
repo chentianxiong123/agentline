@@ -8,6 +8,7 @@ pi 客户端 -> new-api -> 网关进程(唯一,meilan:9400) -> 各线插件服�
   - muse 线:VM:9401(文件队列 + 接线员)
   - freepi 线:华为:9402(`service.mjs` 管 free-pi-cli 池,插件在 CLI 内)
   - deveco 线:华为:9403(`deveco serve`,插件在 serve 内,0.0.0.0 + Basic 认证)
+  - freebuff 线(实验):华为:9404(复用 freepi 服务 + Freebuff fork `--rpc`,`/agentline-setup` 工具回环)
 - 网关进程里的**对接代码**(代码里叫 Operator,submit/poll/toolCall)负责把请求翻成各线格式。
 - 内核统一:增量、session 绑定、usage 假缓存、工具回调协议;适配器只管怎么把 prompt 送进 agent、怎么拿回复。
 

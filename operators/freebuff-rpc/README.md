@@ -1,0 +1,28 @@
+# freebuff-rpc（一条新的 AgentLine 线路；服务端口 9404）
+
+Freebuff 官方 CLI/Apache-2.0 的 fork（`chentianxiong123/freebuff` 分支 `fork-server`）加了
+headless RPC 模式：跳过 OpenTUI，直接驱动 `@codebuff/sdk`，支持 `/agentline-setup` 工具回环。
+
+```
+pi → new-api → meilan 9400 网关进程(RpcOperator) ──HTTP/SSE──▶ 华为机 :9404 服务 ──JSON行──▶ freebuff-fork --rpc
+```
+
+## 代码
+- fork：`/mnt/shared/freebuff`（华为机二进制：`/root/freebuff-fork/freebuff`）
+  - `freebuff --rpc` / `FREEBUFF_RPC=1`
+  - `freebuff -p "prompt"` / `FREEBUFF_PRINT`
+  - `/agentline-setup {callback,tools,system}`：替换根 agent system prompt + 只保留客户端工具；工具调用 POST 网关 `/tool-call?s=<sid>`
+  - 不配置 setup 时可用 `FREEBUFF_SYSTEM_PROMPT` / `FREEBUFF_INSTRUCTIONS_PROMPT` / `FREEBUFF_DISABLE_TOOLS` 改根 agent
+- 服务本体复用 `../freepi-rpc/service.mjs`（`AGENTLINE_RPC_CONFIG` 指向本目录 `service.config.json`）
+- 配置：`service.config.json`（port 9404 / cli / cli_args / env / token）
+
+## 华为机部署（待登录后启用）
+1. 拷贝 fork 的 arm64 二进制 + `tree-sitter.wasm` 到 `/root/freebuff-fork/`
+2. `cd /root && /root/freebuff-fork/freebuff login` 完成一次登录（token 落 `~/.config/manicode/credentials.json`，无 keychain 的 headless Linux 用文件）
+3. 拷贝 `operators/freepi-rpc/service.mjs` 到 `/root/agentline-rpc-freebuff/` 或复用已有 `/root/agentline-rpc/service.mjs`，用 `AGENTLINE_RPC_CONFIG=/root/agentline-freebuff/service.config.json` 启动
+4. 网关与 new-api 的模型名/路由等 smoke 通过后再在 `gateway-ts/agentline.config.json` 的 `rpc[]` 增加一条（需要先确定模型名）
+
+## 注意
+- Freebuff 的免费档有 `FREE_MODE_AGENT_MODELS` 白名单（agent id ↔ model），自定义 root 必须覆盖同名 bundled root 或用 BYOK/付费；本服务走默认 root 不受影响
+- 免费会话 admission 每次 prompt 复用当前 `cli:` instance，`idle_min` 到点回收进程/槽位；免费档有每日小时额度与地区/VPN 档位
+- 不配置 setup 时 Freebuff SDK 内置工具在华为机本地执行；配置 setup 后只保留客户端工具（AgentLine 标准回环）

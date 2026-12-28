@@ -1,0 +1,15 @@
+{
+  "_readme": "freebuff-rpc 服务配置(跑在华为机)。复用 freepi-rpc/service.mjs 进程池实现;先确保 /root/freebuff-fork/freebuff 已 login。cli_args --rpc 进入 headless JSON 行模式;改完重启生效。",
+  "port": 9404,
+  "max_sessions": 4,
+  "idle_min": 10,
+  "cli": "/root/freebuff-fork/freebuff",
+  "cli_args": [
+    "--rpc"
+  ],
+  "cwd": "/root",
+  "env": {
+    "FREEBUFF_RPC": "1"
+  },
+  "token": "123456"
+}
