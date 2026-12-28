@@ -33,3 +33,9 @@ await post({model:'agentline/muse-spark-1.3',messages:[{role:'user',content:'q1'
 const second=seen[seen.length-1].body;
 assert.equal(second.agentline_fresh,undefined,'命中就是增量,不能再说新会话');
 assert.deepEqual(second.messages,[{role:'assistant',content:'up-ok'},{role:'user',content:'q2'}],'只发增量(小包)')});
+
+/* pi 真实摘要请求:user.content 是 [{type:'text',text}] 数组(不是字符串) —— 曾经用 String() 判成 false 导致 400 */
+test('严酷:压缩请求(user content 为数组)也能拦截回空',async()=>{const before=seen.length;
+const msgs=[{role:'system',content:'You are a context summarization assistant. Your task is to read a conversation'},{role:'user',content:[{type:'text',text:'The messages above are a conversation to summarize. Create a structured summary'}]}];
+const r=await (await post({model:'agentline/muse-spark-1.3',messages:msgs},{})).json();
+assert.equal(seen.length,before,'不能转发');assert.equal(r.choices[0].message.content,'');assert.equal(r.choices[0].finish_reason,'stop')});
