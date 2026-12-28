@@ -17,6 +17,18 @@ VM 上代码在 `~/workspace/agentline/src/`：
 **先挂 wait，再在 pi 协议通道报到**，例如“接线员已就位，守 session=<id>”，然后才干活。
 没挂 wait 就去干别的 = pi 那边永远等不到人。
 
+**同时挂哨兵 watchdog**（模式 A 一体岗，2026-12-28 断联教训：提示词漏了这条，
+交接只挂 wait，换机后没有任何阻塞进程，运行时不唤醒旁聊，断联到用户来 web 喊）：
+
+```sh
+python3 ~/workspace/agentline/watchdog.py
+```
+
+- 用 background 受追踪命令挂（和 wait 一样），正常时无限循环 0 token
+- 服务挂/换机时它自己跑 recover.sh 拉起，退出输出 HEALED，运行时唤醒你重新挂载
+- 健康检查端口是 9401（8317 已废弃，watchdog.py 里别写旧端口）
+- 单实例锁防重复；已有 watchdog 在跑时新挂的会静默退出，不用管
+
 ## 2. 链式重挂（9 号的死因）
 答完不能“结束回合等下次唤醒”再手动重挂——中间有空档，还容易自创循环脚本把请求闷死。
 正确做法是**把作答和重挂放进同一条 background 命令**：
@@ -96,7 +108,8 @@ prompt = Σ文本估算 + tools schema + platform_tokens(90000) + growth(封顶 
 1. 先看巡检在不在：`pgrep -f '^/bin/bash /home/hatch/workspace/supervisor\.sh'`（锚定匹配，裸 `pgrep -f supervisor.sh` 会匹配到自己命令行里带这串字的 shell，假阳性）
 2. 不在就拉起：`~/workspace/agentline/recover.sh`（没有就手动跑 start 脚本）
 3. 确认端口：`curl -s localhost:9401/healthz`（**8317 已废弃**）
-4. 再按第 1、2 条挂 wait
+4. 再按第 1、2 条挂 wait，**并重挂哨兵 watchdog**（第 1 条）——两个阻塞进程缺一不可：
+   只挂 wait 不挂 watchdog，下次换机没人唤醒你，断联到用户来 web 喊（2026-12-28 实测）
 
 ## 11. 协作纪律
 - **同一 session 只允许一个接线员**（并行会互抢 claim、乱答）
