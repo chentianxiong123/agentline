@@ -3,8 +3,6 @@
   "rpc": [
     {
       "models": [
-        "agentline/freepi-rpc",
-        "agentline/deepseek-v4-flash",
         "agentline/deepseek-v4.1-flash-1214"
       ],
       "url": "http://192.168.31.253:9402",

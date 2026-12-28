@@ -15,6 +15,6 @@
 - 压缩拦截在网关进程 9400 生效:双特征识别回空,日志 compaction-intercept;seen 自清空防尾部重放。
 - usage 全假固定节奏,见 docs/USAGE.md,不要试图算真 token。
 - 工具回调按 x-agentline-callback 头回请求网关,插件不许写死地址;换设备只改网关 AGENTLINE_CALLBACK_URL。
-- 模型三线:agentline/muse-spark-1.3、agentline/deepseek-v4.1-flash-1214、agentline/DeepSeek-V4.1-Flash-1017,按 model 名路由即切模型;同 session 切线上下文不衔接(新线只收增量),切模型开新 session。
+- 模型三线:agentline/muse-spark-1.3、agentline/deepseek-v4.1-flash-1214、agentline/DeepSeek-V4.1-Flash-1214,按 model 名路由即切模型;同 session 切线上下文不衔接(新线只收增量),切模型开新 session。
 - 透传边界(哪些字段搬得动、哪些宿主不支持)见 docs/PASSTHROUGH.md。
 - 端口(2026-12-26 合并后):3000 new-api / **9400 网关进程** / 9402 华为 rpc 服务 / 9403 deveco serve(华为 0.0.0.0+Basic) / 8317 muse(VM)。8328、8329、8319、8318 已全部下线。

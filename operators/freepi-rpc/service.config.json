@@ -4,7 +4,7 @@
   "max_sessions": 4,
   "idle_min": 10,
   "cli": "free-pi-cli",
-  "model": "ling-3.1-flash",
+  "model": "deepseek-v4.1-flash",
   "cwd": "/root",
   "token": "123456"
 }

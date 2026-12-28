@@ -1,7 +1,7 @@
 import test from 'node:test'; import assert from 'node:assert'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
 /* 下游只写了 partial(流式预览)没写最终正文时:用 partial 兜底,别算成 0/1 token;两边都空则报 empty_reply */
 const TMP=fs.mkdtempSync(path.join(os.tmpdir(),'al-empty-'));
-process.env.AGENTLINE_HOME=TMP; delete process.env.AGENTLINE_TOKEN; delete process.env.AGENTLINE_ROUTES;
+process.env.AGENTLINE_HOME=TMP; process.env.AGENTLINE_MODEL='agentline-1'; delete process.env.AGENTLINE_TOKEN; delete process.env.AGENTLINE_ROUTES;
 const {createServer}=await import('../src/server.ts');(await import('../src/operators.ts')).resetRoutes({rpc:[]});
 const gw=createServer();await new Promise<void>(r=>gw.listen(0,'127.0.0.1',r));
 const base='http://127.0.0.1:'+(gw.address() as any).port;

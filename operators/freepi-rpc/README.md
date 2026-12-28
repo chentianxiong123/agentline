@@ -83,7 +83,7 @@ pi 官方 RPC 协议（`pi-coding-agent/dist/modes/rpc/rpc-mode.js`），不是 
 
 - 华为机：只留 `~/.pi/extensions/agentline.js`（本目录 plugin/ 的副本，60 行，**只在 `FREEPI_RPC=1` 生效**，无 HTTP 端口）；tmux、`agentline-bridge.js`、8318 都已删除
 - meilan：`/opt/agentline-gateway` 部署本仓库 src + `agentline.config.json`（rpc 已启用，idle_min=10），`start-freepi.sh` 去掉 `AGENTLINE_FREEPI_URL`
-- 9400 的 `/v1/models`：`agentline/freepi-rpc`、`freepi`、`agentline/deepseek-v4-flash`、`agentline/deepseek-v4.1-flash-1214` 全部指向 RpcOperator（同名桥路由被取代）
+- 9400 的 `/v1/models`：只有 `agentline/deepseek-v4.1-flash-1214`（原名带前缀,小写;和 deveco 的 `agentline/DeepSeek-V4.1-Flash-1214` 大写恰好区分）指向 RpcOperator
 - 端到端（mock pi 客户端打 9400）：第 1 轮模型发 `bash` 工具调用 -> 网关推 tool_calls -> 客户端执行 -> 结果回灌 -> 模型继续同一轮 -> 最终文本 `AGENTLINE_OK`（t+30s）；第 2 轮同 session 追问上一条命令，正确答出 `echo AGENTLINE_OK`（t+35s）
 
 ## 工具回环（RPC 模式，插件仍在进程内）
@@ -111,7 +111,7 @@ pi 官方 RPC 协议（`pi-coding-agent/dist/modes/rpc/rpc-mode.js`），不是 
 ## 配置：只改 `gateway-ts/agentline.config.json`，不加环境变量
 
 ```json
-{ "rpc": [ { "models": ["agentline/freepi-rpc", "freepi"],
+{ "rpc": [ { "models": ["agentline/deepseek-v4.1-flash-1214"],
              "ssh": "huawei-debian3",
              "remote": "cd /root; FREEPI_RPC=1 FREEPI_NO_LOOP_GUARD=1 exec free-pi-cli --model ling-3.1-flash",
              "platform_tokens": 12000 } ] }

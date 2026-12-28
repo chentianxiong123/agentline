@@ -1,7 +1,7 @@
 import test from 'node:test'; import assert from 'node:assert'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
 /* 估算模式 = 12-20 版公式(平台开销 + growth 累积 + rounds 加成),且必须符合 OpenAI 协议 */
 const TMP=fs.mkdtempSync(path.join(os.tmpdir(),'al-est-'));
-process.env.AGENTLINE_HOME=TMP;
+process.env.AGENTLINE_HOME=TMP; process.env.AGENTLINE_MODEL='agentline-1';
 const CFGF=path.join(TMP,'gw.json');
 /* 抖动默认关掉:这些断言比的是相对大小 */
 const writeCfg=(o:any)=>fs.writeFileSync(CFGF,JSON.stringify({rpc:[],...o,usage_estimate:o.usage_estimate?{jitter:0,jitter_prompt:0,...o.usage_estimate}:undefined}));

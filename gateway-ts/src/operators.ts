@@ -90,8 +90,9 @@ export function resetRoutes(cfg:Config=loadConfig()){ROUTES.clear();
 const qop=new QueueOperator();const um=cfg.usage_mode||(process.env.AGENTLINE_USAGE_MODE as any)||'';/* 队列线(接线员)没有 usage 通道 -> 用估算 */
 if(um==='estimate'||um==='fake')(qop.profile as any).mode=um;
 /* 只注册 agentline/<模型> 形态,不再出裸名(2026-12-27 用户要求);转发方保留原名,两边都用带前缀的名字 */
-const qm=process.env.AGENTLINE_MODEL||'agentline-1';const bare=String(qm).replace(/^agentline\//,'');ROUTES.set('agentline/'+bare,qop);
-if(process.env.AGENTLINE_DEVECO_URL){const op=new DevecoOperator(process.env.AGENTLINE_DEVECO_URL);ROUTES.set(process.env.AGENTLINE_DEVECO_MODEL||'agentline/deveco',op);ROUTES.set('agentline/DeepSeek-V4.1-Flash-1017',op)}
+/* 只有显式配了 AGENTLINE_MODEL 才注册队列线(VM=muse-spark-1.3);未配时不暴露假的 agentline-1 */
+const qm=process.env.AGENTLINE_MODEL;if(qm){const bare=String(qm).replace(/^agentline\//,'');ROUTES.set('agentline/'+bare,qop)}
+if(process.env.AGENTLINE_DEVECO_URL){const op=new DevecoOperator(process.env.AGENTLINE_DEVECO_URL);ROUTES.set(process.env.AGENTLINE_DEVECO_MODEL||'agentline/deveco',op)}
 applyRpcRoutes(ROUTES,cfg);applyDevecoRoutes(ROUTES,cfg);return ROUTES}
 /* 配置里的 rpc 路由注册到 ROUTES;同名后写即覆盖 */
 export function applyRpcRoutes(m:Map<string,Operator>,cfg:Config){for(const r of cfg.rpc){const op=new RpcOperator(r) as Operator;for(const md of r.models)m.set(md,op)}}
