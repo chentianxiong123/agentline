@@ -110,3 +110,17 @@ test('没有配置 model 时按请求名去掉前缀',async()=>{const m=await mo
 const op=new DevecoOperator({url:m.url,token:'t'} as any);
 op.submit({model:'agentline/DeepSeek-V4.1-Flash-1214',messages:[{role:'user',content:'hi'}]} as any,'sid-n');await sleep(120);
 const msg=m.calls.find((c:any)=>c.url.endsWith('/message'));assert.equal(msg!.body.model.modelID,'DeepSeek-V4.1-Flash-1214');m.close()});
+
+/* 2026-12-28 事故回归:历史里已有旧 tool 结果时,新一回工具结果必须用尾部的,不能被旧结果顶掉 */
+test('deveco工具结果只取尾部新tool,旧历史tool不劫持pending',async()=>{
+const op:any=new DevecoOperator('http://127.0.0.1:1');
+const p=op.toolCall('bash',{command:'echo hello'});
+const batch:any=op.poll('x');const id=batch.tool_calls[0].id;
+const msgs:any[]=[
+ {role:'user',content:'q1'},
+ {role:'assistant',content:'',tool_calls:[{id:'call_old',type:'function',function:{name:'bash',arguments:'{}'}}]},
+ {role:'tool',tool_call_id:'call_old',content:'OLD-STALE-OUTPUT'},
+ {role:'assistant',content:'',tool_calls:[{id,type:'function',function:{name:'bash',arguments:'{}'}}]},
+ {role:'tool',tool_call_id:id,content:'hello'}];
+op.submit({messages:msgs} as any);
+assert.equal(await p,'hello','必须回尾部新结果,不能回 OLD-STALE-OUTPUT')});

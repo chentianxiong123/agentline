@@ -40,7 +40,7 @@ systemOf(msgs:any[]){return msgs.filter(m=>m.role==='system').map(m=>this.prompt
 /* ---------- 提交 ---------- */
 submit(req:Req,sessionId?:string){const rid=crypto.randomUUID().replace(/-/g,'').slice(0,16);const msgs=req.messages||[];
 /* 工具结果回程:不新开 prompt,resolve 插件里等待的代理工具,模型在服务侧同一轮继续 */
-if(msgs.length&&msgs[msgs.length-1].role==='tool'){for(const m of msgs.filter(m=>m.role==='tool')){const id=(m as any).tool_call_id;const slot=id&&this.pending.get(id);
+if(msgs.length&&msgs[msgs.length-1].role==='tool'){/* 只看尾部连续的新工具结果(全历史旧 tool 消息会误触发 fallback,把旧结果当新结果) */const tail:any[]=[];for(let i=msgs.length-1;i>=0&&msgs[i].role==='tool';i--)tail.unshift(msgs[i]);for(const m of tail){const id=(m as any).tool_call_id;const slot=id&&this.pending.get(id);
 if(slot){slot.resolve(String(m.content||''));this.pending.delete(id);this.pendingSid.delete(id)}
 else for(const [k,v] of this.pending){if(!sessionId||!this.pendingSid.get(k)||this.pendingSid.get(k)===sessionId){v.resolve(String(m.content||''));this.pending.delete(k);this.pendingSid.delete(k);break}}}
 const pr=sessionId?this.curRid.get(sessionId):[...this.curRid.values()][0];if(pr)this.alias.set(pr,rid);this.curRid.set(sessionId||pr||rid,rid);const rsid=sessionId||pr||'';if(rsid)this.ridSid.set(rid,rsid);return rid}

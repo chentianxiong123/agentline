@@ -144,3 +144,13 @@ const r2=op.submit({messages:[{role:'user',content:'b'}]} as any,'s2');await wai
 op.toolCall('bash',{},'s1');op.toolCall('read',{},'s2');
 op.abort(r1);
 const t2:any=op.poll(r2);assert.deepEqual(t2.tool_calls.map((t:any)=>t.function.name),['read'],'s2 的工具调用还在')});
+
+/* 2026-12-28 事故回归:旧 tool 消息不能劫持新 pending */
+test('rpc工具结果只取尾部新tool,旧历史tool不劫持pending',async()=>{stubService([{type:'done',text:'ok',gen:1}]);
+const{op,rid}=mk('s');await wait(40);const p=op.toolCall('bash',{command:'echo hello'},'s');const tc:any=op.poll(rid);const id=tc.tool_calls[0].id;
+const msgs:any[]=[
+ {role:'user',content:'q1'},{role:'assistant',content:'',tool_calls:[{id:'call_old',type:'function',function:{name:'bash',arguments:'{}'}}]},
+ {role:'tool',tool_call_id:'call_old',content:'OLD-STALE-OUTPUT'},
+ {role:'assistant',content:'',tool_calls:[{id,type:'function',function:{name:'bash',arguments:'{}'}}]},
+ {role:'tool',tool_call_id:id,content:'hello'}];
+op.submit({messages:msgs} as any,'s');assert.equal(await p,'hello')});
