@@ -3,8 +3,13 @@
   "rpc": [
     {
       "models": [
-        "agentline/deepseek-v4.1-flash-1214"
+        "agentline/deepseek-v4.1-flash-1214",
+        "agentline/glm-5.3-flash",
+        "agentline/particle"
       ],
+      "model_map": {
+        "agentline/deepseek-v4.1-flash-1214": "deepseek-v4.1-flash"
+      },
       "url": "http://192.168.31.253:9402",
       "callback": "http://192.168.31.213:9400/tool-call",
       "platform_tokens": 12000,
@@ -40,5 +45,6 @@
     "jitter_prompt": 0.02
   },
   "log_level": "warn",
-  "log_max_mb": 5
+  "log_max_mb": 5,
+  "max_body_mb": 128
 }

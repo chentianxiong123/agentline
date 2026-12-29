@@ -19,7 +19,7 @@ export class RpcOperator{guard=false;cfg:RpcRoute;profile;
 done=new Map<string,Resp>();batches=new Map<string,{batch:unknown[];batchT:number}>();pending=new Map<string,Slot>();pendingSid=new Map<string,string>();ridSid=new Map<string,string>();expected=0;
 sb(sid:string){let e=this.batches.get(sid);if(!e){e={batch:[],batchT:0};this.batches.set(sid,e)}return e}
 sessions:SessionStore;alias=new Map<string,string>();curRid=new Map<string,string>();gen=new Map<string,number>();
-textPartial=new Map<string,string>();reasoning=new Map<string,string>();ctx=new Map<string,{sid:string;msgs:any[];prompt:string;lvl:string;req:Req}>();
+textPartial=new Map<string,string>();reasoning=new Map<string,string>();ctx=new Map<string,{sid:string;msgs:any[];prompt:string;lvl:string;model:string;req:Req}>();
 constructor(cfg:RpcRoute){this.cfg=cfg;this.sessions=new SessionStore('.rpc'+(cfg.ledger?'-'+cfg.ledger:''));this.profile={platform_tokens:cfg.platform_tokens??12000,growth:true,mode:cfg.real_usage?'real':(cfg.usage_mode||'fake')}}
 partial(rid:string){return this.textPartial.get(rid)||''}
 partialReasoning(rid:string){return this.reasoning.get(rid)||''}
@@ -50,7 +50,9 @@ const picked=latestPrompt(msgs,cp.state,cp.tail);
 const prompt=picked?this.promptOf([picked]):this.promptOf([msgs[msgs.length-1]]);
 this.curRid.set(sid,rid);if(sessionId)this.curRid.set(sessionId,rid);this.ridSid.set(rid,sid);this.textPartial.delete(rid);this.reasoning.delete(rid);
 const lvl=String((req as any).reasoning_effort||(req as any).reasoning?.effort||(req as any).thinking_level||'');
-this.ctx.set(rid,{sid,msgs,prompt,lvl,req});this.run(sid,rid);return rid}
+const model=this.hostModel(req.model);this.ctx.set(rid,{sid,msgs,prompt,lvl,model,req});this.run(sid,rid);return rid}
+/* 网关模型名 -> 宿主模型 id:默认去掉 agentline/ 前缀,旧名用配置 model_map 映射 */
+hostModel(model?:string){const m=String(model||'');return m?(this.cfg.model_map?.[m]||m.replace(/^agentline\//,'')):''}
 /* SSE 消费:delta/thinking 累 partial,done 落结果 */
 async run(sid:string,rid:string){const fin=()=>this.finalRid(rid);
 const c=this.ctx.get(rid);if(!c){this.done.set(fin(),{content:'',error:{message:'rpc: lost request context',code:'freepi_error'}});return}
@@ -63,7 +65,7 @@ if(svcGen!==undefined)this.gen.set(sid,svcGen);
 /* 只有服务没有这个会话(全新/进程被回收)或服务 gen 变了(会话重建)才发整段 history;
    网关重启后 storedGen=-1 但服务会话还在 -> 视为热会话复用,不重发 history */
 const needHistory=svcGen===undefined||(storedGen>=0&&svcGen!==storedGen);
-const body:any={session:sid,id:rid,thinking:c.lvl,prompt:c.prompt,gen:storedGen,tools:c.req.tools||[],system:this.systemOf(c.msgs),callback:this.cb(sid),images:c.req.images||[],stream:true};
+const body:any={session:sid,id:rid,thinking:c.lvl,prompt:c.prompt,...(c.model?{model:c.model}:{}),gen:storedGen,tools:c.req.tools||[],system:this.systemOf(c.msgs),callback:this.cb(sid),images:c.req.images||[],stream:true};
 if(needHistory)body.history=this.historyOf(c.msgs);
 this.ctx.delete(rid);
 try{const r=await fetch(this.base()+'/session/'+encodeURIComponent(sid)+'/prompt',{method:'POST',headers:this.headers(),body:JSON.stringify(body)});

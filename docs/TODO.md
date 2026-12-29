@@ -4,8 +4,7 @@
 
 ## 待做
 1. **freebuff 线（9404）**：服务+arm64 fork 已部署；待华为机 `/root/freebuff-fork/freebuff login` 后真机 smoke，再定模型名并加网关 rpc 路由 + new-api 渠道24（原名带 `agentline/` 前缀，不留别名）
-2. **同线按请求切模型**：freepi/deveco 服务都是单模型配置，未实现；需要时另设计
-3. **deveco 动态客户端工具**：插件加载时静态注册，当前固定 4 个 `pi_*`；要动态需插件文件通道/重载
+2. **deveco 动态客户端工具**：插件加载时静态注册，当前固定 4 个 `pi_*`；要动态需插件文件通道/重载
 
 ## 可选
 - 重拉进程时结构化补历史（现在文本化 `[tool call]` / `[tool result]`）

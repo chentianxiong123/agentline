@@ -20,7 +20,10 @@ const PORT = CFG.port ?? 9402;
 const MAX = CFG.max_sessions ?? 4;
 const IDLE = (CFG.idle_min ?? 10) * 60000;
 const CLI = CFG.cli || 'free-pi-cli';
-const CLI_ARGS = CFG.cli_args || ['--model', CFG.model || 'ling-3.1-flash'];
+function initialModel() { if (CFG.model) return String(CFG.model); const a = Array.isArray(CFG.cli_args) ? CFG.cli_args : []; const i = a.indexOf('--model'); return i >= 0 && a[i + 1] ? String(a[i + 1]) : 'ling-3.1-flash'; }
+const DEFAULT_MODEL = initialModel();
+const CLI_ARGS = CFG.cli_args || ['--model', DEFAULT_MODEL];
+const PROVIDER = String(CFG.provider || 'free-pi');
 const CWD = CFG.cwd || '/root';
 const TOKEN = CFG.token || '';
 const started = Date.now();
@@ -62,7 +65,7 @@ function ensure(sid) {
     log('evict', victim.sid); close(victim.sid);
   }
   const prev = sessions.get(sid);
-  const s = { sid, proc: null, buf: '', toolsKey: '', systemKey: '', thinking: '', busy: false, timer: null, lastUsed: Date.now(), req: null, /* gen 跨进程也必须单调递增(重启后不能回到 1),否则网关会误判"还是同一进程"而不发 history */
+  const s = { sid, proc: null, buf: '', toolsKey: '', systemKey: '', thinking: '', model: DEFAULT_MODEL, busy: false, timer: null, lastUsed: Date.now(), req: null, /* gen 跨进程也必须单调递增(重启后不能回到 1),否则网关会误判"还是同一进程"而不发 history */
     gen: (prev?.gen ?? (Date.now() * 1000)) + 1, pending: new Map(), seq: 0 };
   s.proc = spawnCli(s); sessions.set(sid, s);
   log('spawn', sid, 'sessions=' + (live.length + 1) + '/' + MAX);
@@ -110,7 +113,7 @@ function close(sid) {
 }
 function listSessions() {
   return [...sessions.values()].map(s => ({ session: s.sid, gen: s.gen, pid: s.proc.pid, busy: s.busy,
-    idle_ms: Date.now() - s.lastUsed, tools: s.toolsKey ? JSON.parse(s.toolsKey).t.length : 0, thinking: s.thinking }));
+    idle_ms: Date.now() - s.lastUsed, tools: s.toolsKey ? JSON.parse(s.toolsKey).t.length : 0, thinking: s.thinking, model: s.model }));
 }
 function arm(s) { clearTimeout(s.timer); if (!IDLE) return; s.timer = setTimeout(() => { if (!s.busy) close(s.sid); }, IDLE); s.timer.unref?.(); }
 function write(s, obj) { s.proc.stdin.write(JSON.stringify(obj) + '\n'); }
@@ -197,11 +200,26 @@ async function handle(req, res) {
   if (req.method !== 'POST' || p !== '/prompt') return json(res, 404, { error: 'not found' });
   return promptRoute(req, res, b);
 }
+async function switchModel(s, want) {
+  const modelId = String(want || '').trim();
+  if (!modelId || modelId === s.model) return;
+  let provider = PROVIDER;
+  try {
+    const data = await rpc(s, { type: 'get_available_models' }, 5000);
+    const models = Array.isArray(data?.models) ? data.models : [];
+    const found = models.find(m => m && m.id === modelId);
+    if (found?.provider) provider = String(found.provider);
+  } catch {}
+  await rpc(s, { type: 'set_model', provider, modelId }, 15000);
+  s.model = modelId;
+  log('model', s.sid, s.model, provider);
+}
 async function promptRoute(req, res, b) {
   const sid = String(b.session || 'default');
   const s = ensure(sid);
   if (!s) return json(res, 429, { error: 'all ' + MAX + ' CLI slots busy, retry later' });
   if (s.busy) return json(res, 429, { error: 'session busy: ' + sid });
+  if (b.model) { try { await switchModel(s, b.model) } catch (e) { return json(res, 400, { error: String(e.message || e) }) } }
 
   const stream = b.stream !== false;
   const r = { done: false, send: () => {}, end: () => {} };

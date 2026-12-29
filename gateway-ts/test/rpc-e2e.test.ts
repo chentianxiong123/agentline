@@ -17,7 +17,7 @@ const {createServer}=await import('../src/server.ts');
 const {resetRoutes,route}=await import('../src/operators.ts');
 const gw=createServer();await new Promise<void>(r=>gw.listen(0,'127.0.0.1',r));
 const base='http://127.0.0.1:'+(gw.address() as any).port;
-resetRoutes({rpc:[{models:['freepi'],url:SVC,callback:`${base}/tool-call`,platform_tokens:1000,real_usage:true}]});
+resetRoutes({rpc:[{models:['freepi','agentline/glm-5.3-flash'],url:SVC,callback:`${base}/tool-call`,platform_tokens:1000,real_usage:true}]});
 const TOOLS=[{type:'function',function:{name:'bash',description:'client bash',parameters:{type:'object',properties:{command:{type:'string'}}}}}];
 const post=(sid:string,body:any)=>fetch(base+'/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json','x-session-id':sid,authorization:'Bearer 123456'},body:JSON.stringify({model:'freepi',stream:true,tools:TOOLS,...body})});
 async function read(res:Response){let txt='',rea='';const tcs:any[]=[];const dec=new TextDecoder();let buf='';
@@ -45,6 +45,18 @@ test('服务 stream:false 回 JSON',async()=>{const r=await fetch(SVC+'/prompt',
 const j:any=await r.json();assert.equal(r.status,200);assert.match(j.text,/json please/);assert.equal(typeof j.gen,'number')});
 test('thinking 透传到 CLI(set_thinking_level)',async()=>{const r=await read(await post('s8',{messages:[{role:'user',content:'hi'}],reasoning_effort:'high'}));
 assert.match(r.txt,/\|LVL:high/,'CLI 应收到 thinking level')});
+test('同 session 按请求切模型:复用同一 CLI 进程,不新建下游',async()=>{
+const r1=await read(await post('sw1',{messages:[{role:'user',content:'hello'}]}));assert.match(r1.txt,/hello/);
+const st1:any=await (await S('/status')).json();const s1=st1.sessions.find((x:any)=>x.sid==='sw1');assert.ok(s1);
+const r2=await read(await post('sw1',{model:'agentline/glm-5.3-flash',messages:[{role:'user',content:'hello'},{role:'assistant',content:r1.txt},{role:'user',content:'SHOWMODEL'}]}));
+assert.equal(r2.txt,'MODEL:glm-5.3-flash');assert.equal(r2.err,undefined);
+const st2:any=await (await S('/status')).json();const s2=st2.sessions.find((x:any)=>x.sid==='sw1');assert.equal(s2.pid,s1.pid,'切模型不能新建下游进程');
+const r3=await read(await post('sw1',{model:'freepi',messages:[{role:'user',content:'hello'},{role:'assistant',content:r1.txt},{role:'user',content:'SHOWMODEL'},{role:'assistant',content:r2.txt},{role:'user',content:'SHOWMODEL'}]}));
+assert.equal(r3.txt,'MODEL:freepi','能再切回来');
+const bad=await S('/session/sw1/prompt',{method:'POST',body:JSON.stringify({model:'no-such-model',prompt:'SHOWMODEL'})});
+assert.equal(bad.status,400);assert.match(await bad.text(),/Model not found/);
+const after=await read(await post('sw1',{model:'freepi',messages:[{role:'user',content:'hello'},{role:'assistant',content:r1.txt},{role:'user',content:'SHOWMODEL'},{role:'assistant',content:r2.txt},{role:'user',content:'SHOWMODEL'},{role:'assistant',content:r3.txt},{role:'user',content:'SHOWMODEL'}]}));
+assert.equal(after.txt,'MODEL:freepi','切模型失败后原模型不受影响')});
 test('finish_reason 透传(length)',async()=>{const r=await fetch(base+'/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json','x-session-id':'s9',authorization:'Bearer 123456'},body:JSON.stringify({model:'freepi',stream:true,tools:TOOLS,messages:[{role:'user',content:'LONGOUT'}]})});
 const t=await r.text();assert.match(t,/"finish_reason":"length"/)});
 test.after(()=>{(route('freepi') as any)?.close?.();gw.closeAllConnections();gw.close();svc.kill('SIGKILL');});
@@ -56,7 +68,7 @@ test('POST /session 建会话,GET /session 能列出',async()=>{const j:any=awai
 assert.equal(j.session,'res1');assert.ok(j.pid>0);
 const l:any=await (await S('/session')).json();assert.ok(l.sessions.some((x:any)=>x.session==='res1'))});
 test('GET /session/:id 返回 CLI 的 get_state',async()=>{const j:any=await (await S('/session/res1')).json();
-assert.equal(j.session,'res1');assert.equal(j.state.model,'fake');assert.equal(j.busy,false)});
+assert.equal(j.session,'res1');assert.equal(j.state.model.id,'ling-3.1-flash');assert.equal(j.busy,false)});
 test('GET /session/:id/message 读历史,?last=1 读最后回复',async()=>{await read(await post('res1',{messages:[{role:'user',content:'hello'}]}));
 const j:any=await (await S('/session/res1/message')).json();assert.ok(Array.isArray(j.entries));assert.equal(j.entries.length,2);
 assert.match(j.entries[0].text,/hello/);

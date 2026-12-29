@@ -6,7 +6,7 @@ const sleep=(ms:number)=>new Promise(r=>setTimeout(r,ms));
 function json(res:http.ServerResponse,code:number,obj:unknown){const b=JSON.stringify(obj);
 res.writeHead(code,{'Content-Type':'application/json','Content-Length':Buffer.byteLength(b)});res.end(b)}
 const auth=(req:http.IncomingMessage)=>!TOKEN||req.headers.authorization==='Bearer '+TOKEN;
-async function body(req:http.IncomingMessage){const cs:Buffer[]=[];let n=0;for await(const c of req){n+=(c as Buffer).length;if(n>8*1024*1024)throw new Error('body too large');cs.push(c as Buffer);}
+async function body(req:http.IncomingMessage){const cs:Buffer[]=[];let n=0;const maxMB=loadConfig().max_body_mb??128;const maxB=maxMB*1024*1024;for await(const c of req){n+=(c as Buffer).length;if(n>maxB)throw new Error('body too large (max '+maxMB+'MB)');cs.push(c as Buffer);}
 const o=JSON.parse(Buffer.concat(cs).toString()||'{}');if(o&&typeof o==='object')Object.defineProperty(o,'__bytes',{value:n,enumerable:false});return o}
 /* 队列清理不再每请求扫目录(原来每条请求都 readdirSync 一次),改成启动+每 10 分钟 */
 transport.cleanupOld(); setInterval(()=>{try{transport.cleanupOld()}catch{}},600000).unref?.();

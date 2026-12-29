@@ -14,7 +14,7 @@ pi → new-api → meilan 9400 网关进程(RpcOperator) ──HTTP/SSE──▶
 
 | 接口 | 说明 |
 |---|---|
-| `POST /prompt` / `POST /session/:id/prompt` | SSE：`delta` / `thinking` / `done{text,reasoning,gen,error,usage}`；`stream:false` 回 JSON |
+| `POST /prompt` / `POST /session/:id/prompt` | SSE：`delta` / `thinking` / `done{text,reasoning,gen,error,usage}`；`stream:false` 回 JSON；可带 `model` 按请求切模型（同会话 `set_model`） |
 | `POST /abort` / `POST /session/:id/abort` | 中断本轮 |
 | `DELETE /session/:id` | 释放会话（关 stdin）→ 槽位立即回收 |
 | `GET /session` / `GET /session/:id` | 会话列表 / 详情 + CLI `get_state` |
@@ -31,6 +31,11 @@ pi → new-api → meilan 9400 网关进程(RpcOperator) ──HTTP/SSE──▶
 服务给每 session 一个 `gen`（每次拉起新进程 +1）。网关带自己的 `gen` 和整段 `history`：
 `gen` 对不上说明服务换过进程 → 服务用 `history` 当 prompt，否则只用增量 `prompt`。
 
+## 按请求切模型
+网关把请求 `model` 映射成宿主模型 id（默认去掉 `agentline/`，旧名在 `rpc[].model_map` 配）随 prompt 传给服务；
+服务发现与当前会话模型不同，先在原 CLI 进程里 `get_available_models` 找 provider + `set_model`，再投递 prompt；
+不新建下游进程、不占新槽位；未知模型回 400。`service.config.json` 的 `model`/`provider` 只决定新进程默认启动模型。
+
 ## 部署
 ```sh
 # 华为机
@@ -38,8 +43,8 @@ pi → new-api → meilan 9400 网关进程(RpcOperator) ──HTTP/SSE──▶
 setsid nohup /root/agentline-rpc/supervisor.sh >> /tmp/agentline-rpc-sup.log 2>&1 < /dev/null &
 # 服务 9402；supervisor 30s 巡检
 ```
-- 网关 `gateway-ts/agentline.config.json`：`rpc[] {models:["agentline/deepseek-v4.1-flash-1214"], url:"http://192.168.31.253:9402", callback:"http://192.168.31.213:9400/tool-call", platform_tokens:12000, real_usage:true}`
-- 华为机 `operators/freepi-rpc/service.config.json`：`{port:9402, max_sessions:4, idle_min:10, cli:"free-pi-cli", model:"deepseek-v4.1-flash", cwd:"/root", token:"123456"}`
+- 网关 `gateway-ts/agentline.config.json`：`rpc[] {models:["agentline/deepseek-v4.1-flash-1214","agentline/glm-5.3-flash","agentline/particle"], model_map:{"agentline/deepseek-v4.1-flash-1214":"deepseek-v4.1-flash"}, url:"http://192.168.31.253:9402", callback:"http://192.168.31.213:9400/tool-call", platform_tokens:12000, real_usage:true}`
+- 华为机 `operators/freepi-rpc/service.config.json`：`{port:9402, max_sessions:4, idle_min:10, cli:"free-pi-cli", model:"deepseek-v4.1-flash", cwd:"/root", token:"123456"}`（可选 `provider`，默认 `free-pi`）
 - 插件 `operators/freepi-rpc/plugin/agentline.js` 部署到华为机 `~/.pi/extensions/agentline.js`
 
 ## 工具回环（RPC 模式，插件在进程内）
@@ -68,6 +73,7 @@ pi 官方 RPC 协议（`pi-coding-agent/dist/modes/rpc/rpc-mode.js`）：
 - 网关只认 `:9402`，华为机换 IP 只改配置
 
 ## 运行注意
+- free-pi-cli 需 >= 0.6.45（旧版会被版本门禁拒绝拉起）
 - prompt 约 20–30s 出字；流式增量不保证，最终以 `agent_end` 为准
 - 工具由插件代理回客户端 pi 执行；原生工具/skills/contextFiles 全禁
 - 上游 4 会话上限；进程被强杀后槽位占 30 分钟，需交互会话 `/close-other-session`

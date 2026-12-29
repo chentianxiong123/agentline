@@ -9,7 +9,7 @@
 
 | pi 发来的 | 9400 网关进程 | muse 队列线 | freepi RPC 线 | deveco 线 |
 |---|---|---|---|---|
-| `model` | 按名分发（未知→400） | 透传 | 仅路由；CLI 模型由服务 `service.config.json` 定 | 仅路由；模型由 deveco 配置定 |
+| `model` | 按名分发（未知→400） | 透传 | 按请求下发，服务 `set_model` 切当前 CLI 模型（同会话不重建） | 仅路由；模型由 deveco 配置定 |
 | `messages` 文本 | 会话账本剥增量后转发 | **增量**：9400 已剥，`wait-req` 直接打印收到的内容 | 增量 `prompt` + 整段 `history`（含工具轨迹） | 增量 `prompt` + 新会话补整段历史 |
 | 工具轨迹（tool_calls / role=tool） | 透传 | 随增量递（`wait-req` 只报工具清单差异） | 进 `history`（`[tool call]` / `[tool result]`） | 新会话时进历史 |
 | `system` | 按需注入 | 作为新消息随增量递一次 | 全部 system 拼接 | 变了才重发（md5） |
@@ -50,7 +50,7 @@
 
 ## 已支持的当前事实
 
-- RPC `history` 带工具调用/结果；多条 system 全部拼接；`reasoning_effort` → `set_thinking_level`
+- RPC `history` 带工具调用/结果；多条 system 全部拼接；`reasoning_effort` → `set_thinking_level`；按请求 `model` → `set_model`
 - deveco `system` 变化重发；新会话（含 404 重建）补全历史
 - 图片：RPC `prompt.images`、deveco `FilePart`
 - RPC `finish_reason` 透传 `length`；流式超时回 `{error:{code:'timeout'}}`

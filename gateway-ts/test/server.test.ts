@@ -14,6 +14,9 @@ let base='';
       enc(c,{type:'delta',text:'想用工具',gen:1});
       realFetch(base+'/tool-call',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:'bash',arguments:{command:'hostname'},sessionID:b.session})})
         .then((r:any)=>r.json()).then((j:any)=>{enc(c,{type:'done',text:'tool said '+j.result,gen:1});c.close()}).catch(()=>c.close());
+    } else if(String(b.prompt).includes('SLOWSTREAM')){
+      enc(c,{type:'delta',text:'first',gen:1});
+      setTimeout(()=>{enc(c,{type:'done',text:'first-second',gen:1});c.close()},250);
     } else { enc(c,{type:'delta',text:'echo:'+b.prompt,gen:1}); enc(c,{type:'done',text:'echo:'+b.prompt,gen:1}); c.close() }
   }});
   return{ok:true,status:200,body:stream};
@@ -38,4 +41,10 @@ test('桥的专属端点已下线',async()=>{for(const p of ['/batch-count','/te
 test('流式SSE含content与DONE',async()=>{const r=await chat({stream:true,messages:[{role:'user',content:'streamhi'}]});
 assert.match(r.headers.get('content-type')||'',/text\/event-stream/);const t=await r.text();
 assert.match(t,/echo:streamhi/);assert.match(t,/\[DONE\]/);assert.match(t,/finish_reason/)});
+test('流式增量先到:delta 在 done 之前推送,不是攒到最后一次性发',async()=>{
+const r=await chat({stream:true,messages:[{role:'user',content:'SLOWSTREAM'}]});
+const dec=new TextDecoder();let buf='',content='';const seq:string[]=[];
+for await(const c of r.body as any){buf+=dec.decode(c,{stream:true});let i;while((i=buf.indexOf('\n\n'))>=0){const ev=buf.slice(0,i);buf=buf.slice(i+2);if(!ev.startsWith('data: '))continue;const d=ev.slice(6).trim();if(d==='[DONE]')continue;try{const j:any=JSON.parse(d);const ch=j.choices?.[0]?.delta||{};if(ch.content){content+=ch.content;seq.push(ch.content)}}catch{}}}
+assert.equal(content,'first-second');assert.ok(seq.includes('first')&&seq.some(x=>x.includes('second')),'应先收到 first 再收到 second: '+JSON.stringify(seq));
+assert.ok(seq.findIndex(x=>x.includes('first'))<seq.findIndex(x=>x.includes('second')),'增量分两次到达')});
 test.after(()=>{gw.closeAllConnections();gw.close()});

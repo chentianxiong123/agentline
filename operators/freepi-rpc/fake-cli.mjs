@@ -4,6 +4,8 @@
  * - 输出 message_update(text_delta) 与 agent_end(messages=[assistant]),与真 CLI 一致
  */
 let callback = '', buf = '', level = '', entries = [], lastReply = '';
+const mi = process.argv.indexOf('--model'); let model = mi >= 0 ? String(process.argv[mi + 1] || '') : 'ling-3.1-flash';
+const AVAILABLE = ['ling-3.1-flash', 'deepseek-v4.1-flash', 'glm-5.3-flash', 'particle', 'freepi', 'deepseek-v4-flash'].map(id => ({ id, provider: 'free-pi', name: id }));
 const out = (o) => process.stdout.write(JSON.stringify(o) + '\n');
 const text = (d) => out({ type: 'message_update', assistantMessageEvent: { type: 'text_delta', delta: d } });
 async function run(id, message, images) {
@@ -19,7 +21,8 @@ async function run(id, message, images) {
       result = String((await r.json()).result ?? '');
     } catch (e) { result = 'ERR:' + e.message; }
     reply = '工具返回=' + result;
-  } else reply = 'ECHO:' + message + (images?.length ? '|IMG' + images.length : '') + (level ? '|LVL:' + level : '');
+  } else if (/SHOWMODEL/.test(message)) reply = 'MODEL:' + model;
+  else reply = 'ECHO:' + message + (images?.length ? '|IMG' + images.length : '') + (level ? '|LVL:' + level : '');
   text(reply);
   out({ type: 'message_end', message: { role: 'assistant', usage: { input: 10, output: 3, cacheRead: 5, cacheWrite: 2, reasoning: 1, totalTokens: 21 } } });
   entries.push({ id: 'e' + entries.length, role: 'user', text: message }, { id: 'e' + (entries.length + 1), role: 'assistant', text: reply });
@@ -34,11 +37,18 @@ process.stdin.on('data', (d) => {
     const line = buf.slice(0, i); buf = buf.slice(i + 1);
     let ev; try { ev = JSON.parse(line); } catch { continue; }
     if (ev.type === 'set_thinking_level') { level = String(ev.level || ''); out({ type: 'response', id: ev.id, command: 'set_thinking_level', success: true }); continue }
+    if (ev.type === 'get_available_models') { out({ type: 'response', id: ev.id, command: ev.type, success: true, data: { models: AVAILABLE } }); continue }
+    if (ev.type === 'set_model') {
+      const found = AVAILABLE.find(m => m.provider === ev.provider && m.id === ev.modelId);
+      if (!found) out({ type: 'response', id: ev.id, command: ev.type, success: false, error: 'Model not found: ' + ev.provider + '/' + ev.modelId });
+      else { model = found.id; out({ type: 'response', id: ev.id, command: ev.type, success: true, data: found }); }
+      continue;
+    }
     if (ev.type === 'prompt' && String(ev.message).startsWith('/agentline-setup ')) {
       try { callback = JSON.parse(String(ev.message).slice('/agentline-setup '.length)).callback || callback; } catch {}
       out({ type: 'response', id: ev.id, command: 'prompt', success: true, data: { disposition: 'handled' } });
     } else if (ev.type === 'prompt') run(ev.id, String(ev.message), ev.images);
-    else if (ev.type === 'get_state') out({ type: 'response', id: ev.id, command: ev.type, success: true, data: { model: 'fake', thinkingLevel: level || 'off', isStreaming: false, messageCount: entries.length, sessionId: 'fake-session' } });
+    else if (ev.type === 'get_state') out({ type: 'response', id: ev.id, command: ev.type, success: true, data: { model: { id: model, provider: 'free-pi', name: model }, thinkingLevel: level || 'off', isStreaming: false, messageCount: entries.length, sessionId: 'fake-session' } });
     else if (ev.type === 'get_entries') {
       let es = entries;
       if (ev.since) { const i = entries.findIndex((e) => e.id === ev.since); es = i < 0 ? entries : entries.slice(i + 1) }

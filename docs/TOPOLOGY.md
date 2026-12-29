@@ -12,4 +12,7 @@ pi -> new-api(渠道24) -> 网关进程(唯一,meilan:9400) -> 各线插件服�
 - 统一：增量、会话绑定、工具回调协议；用量 freepi/deveco 真实 token、muse 估算。
 
 ## 部署
-- meilan：网关进程 + supervisor；华为：freepi 9402 / deveco 9403 / freebuff 9404；VM：muse 9401；ryzen：只开发。
+- meilan：网关 9400 由 supervisord 托管（`/etc/supervisor/conf.d/agentline-gateway.conf`，`supervisorctl status agentline-gateway`）；new-api 同样由 supervisord 托管
+- 华为：`/root/agentline-rpc/supervisor.sh` 30s 巡检 freepi 9402 / deveco 9403 / freebuff 9404
+- VM：`/home/hatch/workspace/supervisor.sh` 30s 巡检 muse 9401（显式 `HOME=/home/hatch AGENTLINE_HOME=/home/hatch/workspace/agentline`）+ watchdog/recover
+- ryzen：只开发。

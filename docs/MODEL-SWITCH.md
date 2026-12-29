@@ -3,12 +3,17 @@
 | 线 | 网关模型名 | 宿主模型 | 说明 |
 |---|---|---|---|
 | muse | `agentline/muse-spark-1.3` | 接线员 | 转发 VM:9401 |
-| freepi | `agentline/deepseek-v4.1-flash-1214`（小写） | `service.config.json` 的 `deepseek-v4.1-flash` | 单模型，不按请求切 |
+| freepi | `agentline/deepseek-v4.1-flash-1214`（小写） | `deepseek-v4.1-flash` | 兼容旧名，`model_map` 映射；同 session 可按请求切模型 |
+| freepi | `agentline/glm-5.3-flash` | `glm-5.3-flash` | 同名直通（去 `agentline/` 前缀） |
+| freepi | `agentline/particle` | `particle` | 同名直通 |
 | deveco | `agentline/DeepSeek-V4.1-Flash-1214`（大写） | `provider: deveco`, `model: DeepSeek-V4.1-Flash-1214` | 消息体必须显式带 model |
 | freebuff | 待定 | fork 默认模型 | 9404 已部署，待登录后定名再登记 |
 
 - 模型名 = 真实 id 带 `agentline/` 前缀，不留别名；两条 DeepSeek 线靠大小写区分
-- 按请求 `model` 名路由到对应线路；同线内不切模型；切模型请开新 session
+- freepi 同 session 切模型：网关把请求 `model` 传服务，服务在**原 CLI 会话**里发 `set_model`，不新建下游进程/槽位。
+  宿主模型 id 默认取网关名去掉 `agentline/`；旧名/特殊名在 `rpc[].model_map` 里配置映射。
+- 新增 freepi 模型：在网关 `rpc[0].models` 加 `agentline/<宿主id>`，并在 new-api 渠道 24 的模型列表同步加；不用改代码。
+- deveco 仍单模型（模型由 `deveco[].model` 定），切模型请开新 session
 - freebuff 尚未加入网关/new-api，避免未验证就暴露
 
 ## deveco 必须显式 model

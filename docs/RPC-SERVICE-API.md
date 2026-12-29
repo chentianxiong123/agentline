@@ -11,7 +11,7 @@
 
 | 方法 路径 | 说明 |
 |---|---|
-| `GET /session` | `{slots, sessions:[{session,gen,pid,busy,idle_ms,tools,thinking}]}` |
+| `GET /session` | `{slots, sessions:[{session,gen,pid,busy,idle_ms,tools,thinking,model}]}` |
 | `POST /session {session?}` | 建会话（不给 id 自动生成）→ `{session,gen,pid}` |
 | `GET /session/:id` | 详情 + CLI `get_state` |
 | `DELETE /session/:id` | 释放（关 stdin）→ 槽位立即回收 |
@@ -46,10 +46,12 @@ data: {"type":"session.exit","session":"x","reason":"close|cli-exit","seq":47}
   "system": "pi 的 system prompt（整段替换）",
   "callback": "http://网关/tool-call?s=<会话>",
   "images": [{"type":"image","data":"<base64>","mimeType":"image/png"}],
-  "thinking": "high", "stream": true }
+  "thinking": "high", "model": "glm-5.3-flash", "stream": true }
 ```
 
 - `usage`：`done` 带 CLI 上报的真实用量（`{input,output,cacheRead,cacheWrite,reasoning,totalTokens}`）；网关按 `real_usage` 决定透传
+- `model`：宿主模型 id（网关按 `model_map`/去掉 `agentline/` 得到）；与会话当前模型不同时，服务在**原 CLI 会话**内
+  发 `get_available_models` 找 provider + `set_model`，成功后再投递 prompt；未知模型回 400，不新建进程
 - `gen`：网关上次收到的会话代号；和服务 `gen` 不一致（进程被回收重拉）→ 服务改用 `history`
 - `messages` 也可代替 `prompt`（取最后一条 user 内容）
 
@@ -57,6 +59,7 @@ data: {"type":"session.exit","session":"x","reason":"close|cli-exit","seq":47}
 
 | 码 | 含义 |
 |---|---|
+| 400 | 参数错误 / 切模型失败（如 `Model not found`） |
 | 401 | 缺/错 token |
 | 404 | 会话或子资源不存在 |
 | 429 | 槽位满（`max_sessions`）或该会话正忙 |
