@@ -1,5 +1,8 @@
 # 术语
 
+> 会话同步设计以 [SESSION-BASELINE.md](SESSION-BASELINE.md) 为唯一基准（目标：纯 sid 绑定，去掉哈希链/compact-miss）；本文旧实现描述待迁移。
+
+
 一句话：**只有“剥增量 + 会话黏性 + 路由”的那个进程才叫网关进程；远端跑 agent 本体的进程一律叫插件服务进程。**
 
 ## 网关进程（唯一，meilan:9400）

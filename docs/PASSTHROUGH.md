@@ -1,5 +1,8 @@
 # 透传矩阵（pi ↔ 远端 agent）
 
+> 会话同步设计以 [SESSION-BASELINE.md](SESSION-BASELINE.md) 为唯一基准（目标：纯 sid 绑定，去掉哈希链/compact-miss）；本文旧实现描述待迁移。
+
+
 请求方向各线只搬宿主能接的部分；响应方向基本齐；用量 freepi/deveco 真实 token、muse 估算。
 
 ## 请求方向：pi → 远端 agent

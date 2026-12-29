@@ -1,7 +1,8 @@
 # AgentLine
 
 私人项目，不分发。下游客户端限定 pi（pi coding-agent），非 pi 客户端不在支持范围。
-支持平台（线路）：**muse、freepi、deveco、freebuff**。让 agent 经标准 OpenAI chat 协议“接电话”：客户端发
+支持平台（线路）：**muse、freepi、deveco、freebuff**。
+会话同步唯一基准：**[docs/SESSION-BASELINE.md](docs/SESSION-BASELINE.md)**（目标：纯 x-session-id 绑定、只送最新输入；旧哈希链方案待迁移）。让 agent 经标准 OpenAI chat 协议“接电话”：客户端发
 `POST /v1/chat/completions`，常驻接线员 agent 处理后按 OpenAI 协议回复。
 agent 用自己的正常通道工作，不碰任何上游凭证，区别于 CPA/CLIProxyAPI 式凭证代理。
 
@@ -25,10 +26,9 @@ pi ──OpenAI 协议──▶ new-api(渠道24) ──▶ 网关进程(meilan:
 
 ## 关键机制
 
-- **增量递交**：网关进程按 x-session-id 记消息哈希链（前缀缓存）：
-  缓存链是新链前缀→只发尾部增量；历史出现压缩标记或骤降(<一半)→保留会话只发最后一条；
-  其余→新会话发全量。wait-req 直接打印网关递来的内容，按 `agentline_fresh` / `agentline_compact`
-  标记走 FRESH/COMPACT；TOOLS 清单哈希缓存，未变化只报一行。
+- **会话基准**：见 [docs/SESSION-BASELINE.md](docs/SESSION-BASELINE.md)。目标方案是纯 `x-session-id` 绑定：
+  映射存在就复用下游会话、只发最新输入；新 sid/下游丢失才新建下游并全量历史初始化一次；
+  历史编辑/压缩/分支归用户责任，网关不做哈希比对/compact-miss 修补（当前代码仍含旧实现，按迁移清单收敛）。
 - **识图**：网关把 data: 图片解码落盘 `~/workspace/agentline/images/`
   （内容 md5 命名去重），消息里换成路径标记，接线员 read 文件看图。
   注意 pi 压缩后 image_url 部件无 type 字段，提取只认 data:image 前缀。
