@@ -12,7 +12,8 @@
 - 模型名 = 线路名/裸名（`muse/`、`freepi/`、`deveco/`），不留别名；两条 DeepSeek 线靠大小写区分
 - freepi 同 session 切模型：网关把请求 `model` 传服务，服务在**原 CLI 会话**里发 `set_model`，不新建下游进程/槽位。
   宿主模型 id 默认取网关名去掉线路前缀（freepi 线去掉 `freepi/`）；旧名/特殊名在 `rpc[].model_map` 里配置映射。
-- 新增 freepi 模型：在网关 `rpc[0].models` 加 `freepi/<宿主id>`，并在 new-api 渠道 24 的模型列表同步加；不用改代码。
+- 新增/刷新 freepi 模型：用脚本拉取最新免费无限列表（`node scripts/freepi-models.mjs --deploy`），自动更新本地配置 + meilan 网关 + new-api 渠道 24；只上 `access=free_unlimited`，其余 free/premium 不暴露
+- 脚本凭证：`FREEPI_JWT` 环境变量 → `~/.free-pi/agent/credentials.json` → ssh 华为机读取；源为 `https://api.freepi.ai/client-version`
 - deveco 仍单模型（模型由 `deveco[].model` 定），切模型请开新 session
 - freebuff 尚未加入网关/new-api，避免未验证就暴露
 
