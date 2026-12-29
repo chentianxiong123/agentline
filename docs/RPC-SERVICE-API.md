@@ -43,7 +43,7 @@ data: {"type":"session.exit","session":"x","reason":"close|cli-exit","seq":47}
 ```json
 { "prompt": "文本", "history": "整段历史（gen 对不上时用）", "gen": 3,
   "tools": [ /* OpenAI tool 定义 */ ],
-  "system": "pi 的 system prompt（整段替换）",
+  "system": "pi 的 system prompt（freepi 插件不再替换，保留宿主自己的）",
   "callback": "http://网关/tool-call?s=<会话>",
   "images": [{"type":"image","data":"<base64>","mimeType":"image/png"}],
   "thinking": "high", "model": "glm-5.3-flash", "stream": true }

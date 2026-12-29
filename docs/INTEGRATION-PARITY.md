@@ -7,7 +7,7 @@
 | 流式增量 | ✗ | `text_delta`/`thinking_delta` | `text_delta`/`thinking_delta` |
 | 客户端工具 | 4 个 typed（`pi_read/pi_bash/pi_edit/pi_write`） | 动态工具，schema 照抄客户端 | 动态工具，schema 照抄客户端 |
 | 工具回调路由 | `ctx.sessionID` 放进 body | `callback?s=<网关session>` | `callback?s=<网关session>` |
-| system prompt | 读 `/root/agentline-system.txt` 覆盖 | `/agentline-setup {system}` 替换 | `/agentline-setup {system}` 替换 |
+| system prompt | 读 `/root/agentline-system.txt` 覆盖 | 不替换（保留 freepi 自己的 preamble/docs/Working rules） | `/agentline-setup {system}` 替换 |
 | 工具开关 | `permission.ask=allow` + 工具白名单 | `setActiveTools(dynTools)`，空 tools = 全关 | 根 agent toolNames 只留客户端工具 |
 | 技能/上下文 | system 覆盖 + skill deny | 清空 skills/contextFiles | 清空 skills/contextFiles/本机项目扫描 |
 | 取消 | 无 abort 路由（本地丢弃） | `{"type":"abort"}`（不杀进程） | `{"type":"abort"}`（不杀进程） |

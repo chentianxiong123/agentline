@@ -48,9 +48,9 @@ setsid nohup /root/agentline-rpc/supervisor.sh >> /tmp/agentline-rpc-sup.log 2>&
 - 插件 `operators/freepi-rpc/plugin/agentline.js` 部署到华为机 `~/.pi/extensions/agentline.js`
 
 ## 工具回环（RPC 模式，插件在进程内）
-1. 网关每轮先发 `/agentline-setup {callback,tools,system}`（pi RPC 认斜杠命令，不启动 turn、不污染对话）
+1. 网关每轮先发 `/agentline-setup {callback,tools,system}`（pi RPC 认斜杠命令，不启动 turn、不污染对话；`system` 保留在 payload 里但插件不替换宿主 system prompt）
 2. 插件把客户端工具 `registerTool` 成代理工具；`before_agent_start` 里 `setActiveTools(dynTools)` 关掉原生工具，
-   `o.skills=[]`、`o.contextFiles=[]`，`systemPrompt` 整段替换
+   `o.skills=[]`、`o.contextFiles=[]`；工具 promptSnippet 用官方文本；`systemPrompt` 不替换
 3. 模型调工具 → 插件 `POST callback?s=<网关session>` → 网关 `/tool-call` 按 `?s=` 路由到该 session 的 RpcOperator
 4. 网关把 tool_call 塞进 batch，`poll()` 吐给 pi → pi 在客户端机器执行 → 下一轮请求带 tool 消息
 5. 网关 `submit` 看到 role=tool：不新开 prompt，直接 resolve 插件里等着的代理工具 → 模型在同一轮继续

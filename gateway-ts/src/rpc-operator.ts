@@ -31,7 +31,7 @@ base(){return (this.cfg.url||'').replace(/\/$/,'')}
 headers(){return {'Content-Type':'application/json',...(process.env.AGENTLINE_TOKEN?{authorization:'Bearer '+process.env.AGENTLINE_TOKEN}:{})}}
 promptOf(msgs:any[]){const parts=(c:unknown)=>Array.isArray(c)?(c as any[]).map(x=>String(x?.text||'')).join('\n'):String(c||'');
 return msgs.map(m=>parts(m.content)).filter(Boolean).join('\n')}
-historyOf(msgs:any[]){const MAXH=200000;const s=msgs.map(m=>{
+historyOf(msgs:any[]){const MAXH=200000;const s=msgs.filter(m=>m.role!=='system').map(m=>{
 if(m.role==='tool'){const t=this.promptOf([m]);return t?`[tool result]\n`+t:''}
 const t=this.promptOf([m]);const tcs=((m as any).tool_calls||[]).map((tc:any)=>`[tool call ${tc?.function?.name}] ${tc?.function?.arguments}`);
 return [t?`[${m.role}]\n`+t:'',...tcs].filter(Boolean).join('\n')}).filter(Boolean).join('\n\n');

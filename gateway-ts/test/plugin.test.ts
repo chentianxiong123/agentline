@@ -37,12 +37,12 @@ test('setup 命令:注册客户端工具(schema 照抄),activeTools 只留这些
   assert.deepEqual(pi.active, ['bash']); assert.equal(ret, undefined);
 });
 
-test('setup 带 system:before_agent_start 替换整段 system prompt', async () => {
+test('setup 带 system:不再替换 system prompt(freepi 自己的 preamble/docs/Working rules 保留)', async () => {
   const plugin = await loadPlugin(); const pi = fakePi(); stubFetch();
   plugin(pi);
   await pi.commands['agentline-setup'].handler(JSON.stringify({ tools: TOOLS, system: 'PI_SYSTEM_PROMPT' }));
   const ret = await pi.fire('before_agent_start', { systemPromptOptions: {} });
-  assert.deepEqual(ret, { systemPrompt: 'PI_SYSTEM_PROMPT' });
+  assert.equal(ret, undefined, '不该返回 systemPrompt 覆盖 freepi 自己的');
 });
 
 test('空 tools = 关掉所有工具(不让 free-pi 自己的工具顶上)', async () => {
