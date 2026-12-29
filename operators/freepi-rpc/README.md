@@ -1,6 +1,6 @@
-# freepi-rpc（2026-12-26：改成**常驻服务**，freepi 线就是这条）
+# freepi-rpc（freepi 线，9402）
 
-网关不再 ssh 起进程。华为机上跑一个常驻服务 `service.mjs`，它管 free-pi-cli 进程池：
+华为机常驻服务 `service.mjs` 管 free-pi-cli 进程池：
 
 ```
 pi → new-api → meilan 9400 网关进程(RpcOperator) ──HTTP/SSE──▶ 华为机 :9402 服务 ──stdin/stdout JSON──▶ free-pi-cli × N
@@ -66,7 +66,7 @@ gateway-ts/agentline.config.json → rpc[0].url = http://192.168.31.253:9402
 ## 图片
 
 `data:` 图片在 RPC 线走 inline：网关不解码落盘，直接把 `{type:'image',data,mimeType}` 放进 `/prompt`，
-服务写进 CLI 的 `prompt.images`（pi 官方 RPC 字段），模型直接看图。队列/桥线仍走“落盘 + 路径标记”。
+服务写进 CLI 的 `prompt.images`（pi 官方 RPC 字段），模型直接看图。队列线仍走“落盘 + 路径标记”。
 
 ## 协议（stdout 每行一个 JSON，2026-12-25 华为机 0.6.39 实测）
 
@@ -81,8 +81,8 @@ pi 官方 RPC 协议（`pi-coding-agent/dist/modes/rpc/rpc-mode.js`），不是 
 
 ## 现状：已全量迁移（2026-12-26 实测通过）
 
-- 华为机：只留 `~/.pi/extensions/agentline.js`（本目录 plugin/ 的副本，60 行，**只在 `FREEPI_RPC=1` 生效**，无 HTTP 端口）；tmux、`agentline-bridge.js`、8318 都已删除
-- meilan：`/opt/agentline-gateway` 部署本仓库 src + `agentline.config.json`（rpc 已启用，idle_min=10），`start-freepi.sh` 去掉 `AGENTLINE_FREEPI_URL`
+- 华为机：插件 `~/.pi/extensions/agentline.js`（本目录 plugin/ 的副本，只在 `FREEPI_RPC=1` 生效，无 HTTP 端口）
+- meilan：`/opt/agentline-gateway` 部署本仓库 src + `agentline.config.json`（rpc 已启用，idle_min=10）
 - 9400 的 `/v1/models`：只有 `agentline/deepseek-v4.1-flash-1214`（原名带前缀,小写;和 deveco 的 `agentline/DeepSeek-V4.1-Flash-1214` 大写恰好区分）指向 RpcOperator
 - 端到端（mock pi 客户端打 9400）：第 1 轮模型发 `bash` 工具调用 -> 网关推 tool_calls -> 客户端执行 -> 结果回灌 -> 模型继续同一轮 -> 最终文本 `AGENTLINE_OK`（t+30s）；第 2 轮同 session 追问上一条命令，正确答出 `echo AGENTLINE_OK`（t+35s）
 

@@ -2,8 +2,6 @@
 
 2026-12-26。比的是“网关把客户端（pi）的能力搬进远端 agent”这件事。
 
-**老 TUI 桥（freepi-bridge，8318 + tmux）已退役并从仓库删除**，代码/端点/测试都不在了；下表只比现存两条线。
-
 | 能力 | 华为 OpenCode/DevEco `operators/deveco-bridge/plugin.mjs` | freepi RPC（现网） `operators/freepi-rpc` |
 |---|---|---|
 | 宿主进程 | deveco serve（OpenCode 插件 API） | free-pi-cli **headless**（`FREEPI_RPC=1`）+ 插件 |

@@ -1,6 +1,6 @@
-# 插件服务 API（9402，`operators/freepi-rpc/service.mjs`）
+# 插件服务 API（9402/9404，`operators/freepi-rpc/service.mjs`）
 
-一个**插件服务进程**：跑 agent 本体（free-pi-cli 进程池），只认“一次输入”，不碰增量剥离和会话黏性
+一个**插件服务进程**：跑 agent 本体（freepi: free-pi-cli 池；freebuff: fork `--rpc` 池），只认“一次输入”，不碰增量剥离和会话黏性
 （那是网关进程的事，见 [TERMS.md](TERMS.md)）。会话已资源化，颗粒度对齐 OpenCode serve。
 
 - 地址：`http://192.168.31.253:9402`
@@ -66,7 +66,6 @@ data: {"type":"session.exit","session":"x","reason":"close|cli-exit","seq":47}
 
 `POST /prompt`、`POST /abort`、`POST /close`、`GET /status` 保留（网关旧版本/脚本用），行为与资源接口一致。
 
-## 换后端（保持同一份网关对接代码）
+## 换后端
 
-只要新实现提供上面这套资源 API（会话 CRUD + `/session/:id/prompt` SSE + `/event`），
-网关的 `RpcOperator` 不需要改。这也是当初不 fork free-pi 的原因：能力都在服务层包出来。
+只要新实现提供上面这套资源 API（会话 CRUD + `/session/:id/prompt` SSE + `/event`），网关 `RpcOperator` 不需要改；freebuff 线复用本服务 + fork RPC 就是这样接的。

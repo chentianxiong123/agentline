@@ -1,21 +1,23 @@
-# 持久化清单(2026-12-22 双会话实测成功后审计)
+# 持久化清单（2026-12-29）
 
-## VM(home 持久,系统盘随换机清)
-- 代码拷贝 ~/workspace/mybilibili-admin-web(源头是 ryzen /mnt/shared/agentline + GitHub)
-- 队列 ~/workspace/agentline/queue/(请求/回复/claim/会话子目录)
-- seen ~/workspace/agentline/seen.json;growth operator_growth.json;日志 agentline-<port>.jsonl(按网关端口分文件,5MB 轮转)
-- supervisor.sh 30 秒巡检自恢复;recover.sh 一键恢复;watchdog.py 哨兵事件驱动
-- 服务二进制全在 home(~/opt),不靠 apt/systemd
+## VM（home=/home/hatch，home 持久、系统盘随换机清）
+- 代码/服务：`/home/hatch/workspace/agentline`（源码 + queue + 日志）
+- 队列 `queue/`（请求/回复/claim/会话子目录）、`agentline-9401.jsonl`、`gateway.log`
+- supervisor 30s 巡检；recover.sh 一键恢复；watchdog 哨兵
 
 ## meilan 网关进程
-- /opt/agentline-gateway 代码 + seen 落盘(AGENTLINE_SEEN_FILE):rpc 线写 `seen.json.rpc`、deveco 线写 `seen.json.deveco`
-  (每条线独立文件,不再共用一个互相整表覆盖);deveco 会话映射 `deveco-ses.json` + `deveco-ses.json.sent.json`
-- 进程手动 setsid 启动,重启需重拉(无保活)
+- `/opt/agentline-gateway`：代码 + `agentline.config.json` + `start-gw.sh`
+- 会话账本文件（`start-gw.sh` 的 `AGENTLINE_SEEN_FILE` 指向；rpc/deveco 各自独立后缀）、`deveco-ses.json*`
+- 日志 `agentline-9400.jsonl`（5MB 轮转）；手动 setsid 启动（无保活）
+
+## 华为机
+- `/root/agentline-rpc`（freepi 9402 服务）、`/root/agentline-freebuff`（freebuff 9404 服务）、`/root/freebuff-fork`（fork 二进制）
+- deveco serve 9403、插件 `~/.config/deveco/plugins/agentline.js`、系统提示词 `/root/agentline-system.txt`
+- 数据库：无；配置都在文件；无 systemd（setsid+supervisor/手动）
 
 ## ryzen
-- 源码 /mnt/shared/agentline,GitHub mybilibili-project/agentline 同步
-- 插件服务·freepi手动 nohup 无保活(待拍板 systemd)
+- 源码 `/mnt/shared/agentline`（GitHub `chentianxiong123/agentline`），只开发不部署
 
 ## 不持久/会丢的
-- VM 进程(wait-req/网关)换机全死,靠 supervisor+哨兵+接线员重挂恢复
-- growth 到顶自动重置是设计行为,不是丢数据
+- VM 进程换机全死，靠 supervisor+哨兵+接线员重挂恢复
+- growth 到顶回落是设计行为
