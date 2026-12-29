@@ -1,6 +1,6 @@
 # DevEco bridge 部署
 
-拓扑(2026-12-26 合并后): pi -> new-api -> **网关进程 9400**(剥增量+按 model 分发,DevecoOperator 带 agent=agentline) -> 华为机 deveco serve 127.0.0.1:9403(直连,桥 8319 已删)。
+拓扑(2026-12-29 现状): pi -> new-api -> **网关进程 9400**(剥增量+按 model 分发,DevecoOperator 带 agent=agentline) -> 华为机 deveco serve 0.0.0.0:9403 + Basic 认证(直连,桥 8319 已删)。
 
 工具回调地址(2026-12-26):网关把 `[agentline-callback] http://<网关>/tool-call?s=<网关session>` 作为一个 part 塞进消息,
 插件在 `experimental.chat.messages.transform` 里摘掉(模型看不到)并按 session 记住,工具 execute 时回调该地址。
@@ -12,13 +12,13 @@
 
 剥离 deveco 原始内容: 默认 build agent 会注入约 45k 字符 ArkTS 系统提示词,插件 system.transform 剥不掉(fork 在钩子后拼回)。必须用 deveco-agent-config.json 里的自定义 agentline agent 合并进 ~/.config/deveco/deveco.jsonc,网关发消息带 agent 字段(AGENTLINE_DEVECO_AGENT 可覆盖)。environment 块(cwd=/root)插件层剥不到,靠 agent prompt 忽略、以首轮 pi system state 为准。
 
-配置(agentline.config.json 的 deveco 段): url=http://<华为机>:9403、callback=http://<网关>:9400/tool-call、token、agent。8329/8319 已下线。server.mjs/plugin.mjs 里的 __TOKEN__ 部署时替换为真实 token,不要提交真实 token。
+配置(agentline.config.json 的 deveco 段): url=http://<华为机>:9403、callback=http://<网关>:9400/tool-call、user/token(Basic 用户名/密码)、provider、model、agent。8329/8319 已下线。plugin.mjs 里的 __TOKEN__ 部署时替换为真实 token,不要提交真实 token(仓库用 CHANGE_ME)。
 
-华为机启动: deveco serve --port=9403 --hostname=127.0.0.1(带 DEVECO_DISABLE_DEFAULT_SKILLS=1 等),node ~/deveco-bridge.mjs,插件放 ~/.config/deveco/plugins/agentline.js。
+华为机启动: `start-deveco-serve.sh` 用 `deveco serve --port=9403 --hostname=0.0.0.0` + `DEVECO_SERVER_USERNAME/PASSWORD`(Basic,密码必设),并把 `plugin.mjs` 放 `~/.config/deveco/plugins/agentline.js`。
 
-内存瘦身: config 加 disabled_providers 禁掉除 deveco 外全部 provider(实测 331 个禁 330),/provider 从 9.1MB 降到约 1KB,serve RSS 456MB 降到 308MB;mcp.homegraph.enabled=false;skills 目录移走。
-
-复现顺序: 合并 deveco-agent-config.json -> 用 start-deveco-serve.sh 起 serve -> 跑 prune.py -> 重启 serve -> 起桥 server.mjs -> 插件 plugin.mjs 放 ~/.config/deveco/plugins/agentline.js。RSS 地板约 296MB(Bun 底座),--smol 无收益。
+内存瘦身: `prune.py` 在 deveco.jsonc 写 `disabled_providers`(禁掉除 deveco 外全部 provider;实测 331 个禁 330,/provider 9.1MB→~1KB,serve RSS 456→308MB) 和 `mcp.homegraph.enabled=false`。
+**技能/上下文**: 不需要清磁盘上的内置 skill。Harness 每次加载都会把内置技能包同步到 `~/.config/deveco/skills`(~48M,`DEVECO_DISABLE_DEFAULT_SKILLS` 对 harness 无效);模型侧已被 `deveco-agent-config.json` 的 `tools.skill=false` + `permission.skill=deny`、外部 skill 扫描关闭(`DEVECO_DISABLE_EXTERNAL_SKILLS=1` / `DEVECO_DISABLE_CLAUDE_CODE_SKILLS=1`)、以及插件 `experimental.chat.system.transform` 整段替换 system prompt 挡住,不会进上下文。
+复现顺序: 合并 deveco-agent-config.json -> 把 plugin.mjs 放到 ~/.config/deveco/plugins/agentline.js(替换 __TOKEN__) -> 用 start-deveco-serve.sh 起 serve(带 DEVECO_SERVER_USERNAME/PASSWORD) -> 可选跑 prune.py 后重启 serve。RSS 地板约 296MB(Bun 底座),--smol 无收益。
 
 ## 认证(2026-12-27 起)
 `deveco serve` 用 **HTTP Basic**,不是 Bearer:

@@ -101,30 +101,21 @@ pi 官方 RPC 协议（`pi-coding-agent/dist/modes/rpc/rpc-mode.js`），不是 
 - 服务不再需要 ssh：网关只认 `:9402`，华为机换 IP 只改 config
 
 ## 实测要点（meilan -> huawei-debian3）
-- 链路通：`RpcOperator` 在 meilan 上 ssh 起 CLI，prompt 约 20-30s 出字，`content` 正确回填
+- 链路通：服务常驻华为机，网关只认 `:9402`（不再 ssh 起进程）；prompt 约 20-30s 出字，`content` 正确回填
 - 增量不保证：同一条命令有时 22 条 `message_update`，有时一条没有（provider/错误路径）；别把流式当契约
-- **工具跑在华为机上**，不是回调客户端（与 bridge 的语义差别：bridge 把工具回调给 pi）
+- **工具由插件代理回客户端 pi 执行**：`/agentline-setup` 注入 callback+客户端工具清单，插件 `registerTool` 成代理工具并 `setActiveTools(dynTools)` 禁用原生工具/skills/contextFiles → 网关 `/tool-call?s=` → pi 本机执行 → 结果回灌同轮继续。
 - Freepi 账号并发上限 **4 个 CLI/Handoff 会话**；进程被强杀后槽位占 30 分钟，
   需在交互会话里 `/close-other-session`（RPC 模式不认斜杠命令，只能由 TUI 发）
 - 因此每 session 一条常驻 CLI 的模型有上限：4 个并发 session 封顶，僵尸进程会堵线
 
-## 配置：只改 `gateway-ts/agentline.config.json`，不加环境变量
+## 配置：两处文件，不加环境变量
 
-```json
-{ "rpc": [ { "models": ["agentline/deepseek-v4.1-flash-1214"],
-             "ssh": "huawei-debian3",
-             "remote": "cd /root; FREEPI_RPC=1 FREEPI_NO_LOOP_GUARD=1 exec free-pi-cli --model ling-3.1-flash",
-             "platform_tokens": 12000 } ] }
-```
-
-- `rpc` 留空数组 = 不生效，现网 freepi 桥照旧
-- `models` 里写了的模型名后注册即**取代**同名桥路由（同一个 `freepi` 名可无缝切换）
-- `ssh` 用 `~/.ssh/config` 里的主机别名；`remote` 是远端命令串（`ssh` 单参数形式，由远端 shell 执行）
-- `FREEPI_NO_LOOP_GUARD=1` 必须带，否则 40 轮无真人输入会停在弹窗
-- 改完重启网关（setsid nohup 后台起），curl `/healthz` + 实发一条带 `x-session-id` 验证
+- 网关 `gateway-ts/agentline.config.json`：`rpc[] { models: ["agentline/deepseek-v4.1-flash-1214"], url: "http://192.168.31.253:9402", callback: "http://192.168.31.213:9400/tool-call", platform_tokens: 12000, real_usage: true }`
+- 华为机 `operators/freepi-rpc/service.config.json`：`{port:9402, max_sessions:4, idle_min:10, cli:"free-pi-cli", model:"deepseek-v4.1-flash", cwd:"/root", token:"123456"}`
+- 改完重启服务/网关（setsid nohup 后台起），curl `/healthz` + 实发一条带 `x-session-id` 验证
 
 ## 已知约束
-- 一个 session 一条 ssh + 一个 CLI 进程（占一个 Freepi 槽位，上限 4）
-- `abort` 只发消息，不杀进程；进程异常退出后下一条 `prompt` 自动重新拉起（`procs` 里已清）
-- 无 tool_calls 批处理、无 usage 透传（用量仍走网关全假节奏，见 docs/USAGE.md）
-- 冷启动成本：ssh 建连 + CLI 初始化约 20-30s，长驻进程复用才有意义
+- 每 session 一个 CLI 进程（占一个 Freepi 槽位，上限 4；idle/LRU 回收缓解）
+- abort 只中止本轮不杀进程；进程异常退出后下一条自动重拉起
+- 工具回环支持并行 toolcalls；`real_usage: true` 透传真实 usage（映射见 docs/USAGE.md）
+- 冷启动成本：CLI 初始化约 20-30s，长驻进程复用才有意义
