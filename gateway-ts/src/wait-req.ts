@@ -54,11 +54,10 @@ while (Date.now() < deadline) {
     /* 增量由网关算好(前缀命中):这里收到的就是要看的,不再按 md5 二次去重
        —— 二次去重会吃掉重复文本、压缩后的全量历史、以及换线后的同一句话 */
     const req = d.request ?? {};
-    if (req.agentline_fresh) console.log('FRESH(网关前缀没命中:这是新会话,发的是全量,旧上下文作废,要在新的 agent 会话里答)');
-    else if (req.agentline_compact) console.log('COMPACT(pi 压缩了历史:会话继续,只发最后一条)');
+    if (req.agentline_fresh) console.log('FRESH(新会话:发的是全量,旧上下文作废,要在新的 agent 会话里答)');
     for (const m of msgs) console.log(m.role, ':', textOf(m.content).slice(0, 30000));
     if (!msgs.length) console.log('(没有新消息)');
-    appendFileSync(join(HOME, 'agentline.jsonl'), JSON.stringify({ event: 'pick', id: rid, msgs: msgs.length, mode: req.agentline_fresh ? 'fresh' : req.agentline_compact ? 'compact' : 'delta', ts: Math.round(Date.now()) / 1000 }) + '\n');
+    appendFileSync(join(HOME, 'agentline.jsonl'), JSON.stringify({ event: 'pick', id: rid, msgs: msgs.length, mode: req.agentline_fresh ? 'fresh' : 'delta', ts: Math.round(Date.now()) / 1000 }) + '\n');
     process.exit(0);
   }
   await new Promise(r => setTimeout(r, 300));

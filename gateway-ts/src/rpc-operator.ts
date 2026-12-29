@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import {SessionStore} from './session.ts';
+import {SessionStore,latestPrompt} from './session.ts';
 import type {RpcRoute,Req,Resp} from './config.ts';
 /* RPC 线(服务版):网关 -> HTTP/SSE -> 华为机 agentline-rpc 服务 -> free-pi-cli(FREEPI_RPC=1)。
  * 进程池/槽位/空闲回收都在服务里;网关只负责:
@@ -18,9 +18,9 @@ prompt_tokens_details:{cached_tokens:cr},completion_tokens_details:{reasoning_to
 export class RpcOperator{guard=false;cfg:RpcRoute;profile;
 done=new Map<string,Resp>();batches=new Map<string,{batch:unknown[];batchT:number}>();pending=new Map<string,Slot>();pendingSid=new Map<string,string>();ridSid=new Map<string,string>();expected=0;
 sb(sid:string){let e=this.batches.get(sid);if(!e){e={batch:[],batchT:0};this.batches.set(sid,e)}return e}
-sessions=new SessionStore('.rpc');alias=new Map<string,string>();curRid=new Map<string,string>();gen=new Map<string,number>();
+sessions:SessionStore;alias=new Map<string,string>();curRid=new Map<string,string>();gen=new Map<string,number>();
 textPartial=new Map<string,string>();reasoning=new Map<string,string>();ctx=new Map<string,{sid:string;msgs:any[];prompt:string;lvl:string;req:Req}>();
-constructor(cfg:RpcRoute){this.cfg=cfg;this.profile={platform_tokens:cfg.platform_tokens??12000,growth:true,mode:cfg.real_usage?'real':(cfg.usage_mode||'fake')}}
+constructor(cfg:RpcRoute){this.cfg=cfg;this.sessions=new SessionStore('.rpc'+(cfg.ledger?'-'+cfg.ledger:''));this.profile={platform_tokens:cfg.platform_tokens??12000,growth:true,mode:cfg.real_usage?'real':(cfg.usage_mode||'fake')}}
 partial(rid:string){return this.textPartial.get(rid)||''}
 partialReasoning(rid:string){return this.reasoning.get(rid)||''}
 finalRid(rid:string){return this.alias.get(rid)||rid}
@@ -45,8 +45,9 @@ if(slot){slot.resolve(String(m.content||''));this.pending.delete(id);this.pendin
 else for(const [k,v] of this.pending){if(!sessionId||!this.pendingSid.get(k)||this.pendingSid.get(k)===sessionId){v.resolve(String(m.content||''));this.pending.delete(k);this.pendingSid.delete(k);break}}}
 const pr=sessionId?this.curRid.get(sessionId):[...this.curRid.values()][0];if(pr)this.alias.set(pr,rid);this.curRid.set(sessionId||pr||rid,rid);const rsid=sessionId||pr||'';if(rsid)this.ridSid.set(rid,rsid);return rid}
 const sid=sessionId?this.sessions.ensure(sessionId):this.sessions.resolve(msgs);
-const fresh=this.sessions.fresh(sid,msgs).filter(m=>m.role==='user'||m.role==='system');
-const prompt=fresh.length?this.promptOf(fresh):this.promptOf([msgs[msgs.length-1]]);
+const cp=this.sessions.checkpoint(sid,msgs);
+const picked=latestPrompt(msgs,cp.state,cp.tail);
+const prompt=picked?this.promptOf([picked]):this.promptOf([msgs[msgs.length-1]]);
 this.curRid.set(sid,rid);if(sessionId)this.curRid.set(sessionId,rid);this.ridSid.set(rid,sid);this.textPartial.delete(rid);this.reasoning.delete(rid);
 const lvl=String((req as any).reasoning_effort||(req as any).reasoning?.effort||(req as any).thinking_level||'');
 this.ctx.set(rid,{sid,msgs,prompt,lvl,req});this.run(sid,rid);return rid}
@@ -57,7 +58,11 @@ const c=this.ctx.get(rid);if(!c){this.done.set(fin(),{content:'',error:{message:
    先轻量 GET /session 拿服务的当前 gen;相等就不序列化/不传 history;探测失败按旧行为带全量 */
 let svcGen:number|undefined;try{const pr=await fetch(this.base()+'/session',{headers:this.headers(),signal:AbortSignal.timeout(800)});
   if(pr.ok){const pj:any=await pr.json();const me=Array.isArray(pj?.sessions)?pj.sessions.find((x:any)=>x.session===sid):undefined;if(me&&me.gen!==undefined)svcGen=Number(me.gen)}}catch{}
-const storedGen=this.gen.get(sid)??-1;const needHistory=!(svcGen!==undefined&&svcGen===storedGen);
+const storedGen=this.gen.get(sid)??-1;
+if(svcGen!==undefined)this.gen.set(sid,svcGen);
+/* 只有服务没有这个会话(全新/进程被回收)或服务 gen 变了(会话重建)才发整段 history;
+   网关重启后 storedGen=-1 但服务会话还在 -> 视为热会话复用,不重发 history */
+const needHistory=svcGen===undefined||(storedGen>=0&&svcGen!==storedGen);
 const body:any={session:sid,id:rid,thinking:c.lvl,prompt:c.prompt,gen:storedGen,tools:c.req.tools||[],system:this.systemOf(c.msgs),callback:this.cb(sid),images:c.req.images||[],stream:true};
 if(needHistory)body.history=this.historyOf(c.msgs);
 this.ctx.delete(rid);

@@ -1,12 +1,10 @@
 # 术语
 
-> 会话同步设计以 [SESSION-BASELINE.md](SESSION-BASELINE.md) 为唯一基准（目标：纯 sid 绑定，去掉哈希链/compact-miss）；本文旧实现描述待迁移。
-
 
 一句话：**只有“剥增量 + 会话黏性 + 路由”的那个进程才叫网关进程；远端跑 agent 本体的进程一律叫插件服务进程。**
 
 ## 网关进程（唯一，meilan:9400）
-1. **增量剥离**：pi 每轮全量重发，网关按 `x-session-id` 维护会话哈希链（前缀缓存），命中只发尾部，压缩保留会话只发最后一条
+1. **增量剥离**：pi 每轮全量重发，网关按 `x-session-id` 维护会话 checkpoint（`{len,prefixHash}`）：new 全量初始化/append 只发尾部/changed 只发最新真实输入
 2. **会话黏性**：`x-session-id` 绑同一条会话
 3. **路由**：按 `model` 名分发到各线
 

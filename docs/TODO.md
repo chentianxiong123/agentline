@@ -1,7 +1,8 @@
 # 待办
 
+> 会话同步已按 [SESSION-BASELINE.md](SESSION-BASELINE.md) 迁移为 checkpoint 哈希缓存（2026-12-29）。
+
 ## 待做
-0. **按 [SESSION-BASELINE.md](SESSION-BASELINE.md) 迁移会话模型**：删消息哈希链/前缀/compact-miss，改为纯 sid 绑定（映射在→只发最新输入；新 sid/下游丢失→新建+全量历史一次）；清理 seen.json* 与相关测试/文档
 1. **freebuff 线（9404）**：服务+arm64 fork 已部署；待华为机 `/root/freebuff-fork/freebuff login` 后真机 smoke，再定模型名并加网关 rpc 路由 + new-api 渠道24（原名带 `agentline/` 前缀，不留别名）
 2. **同线按请求切模型**：freepi/deveco 服务都是单模型配置，未实现；需要时另设计
 3. **deveco 动态客户端工具**：插件加载时静态注册，当前固定 4 个 `pi_*`；要动态需插件文件通道/重载

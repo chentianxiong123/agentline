@@ -7,7 +7,7 @@ agent 用自己的正常通道工作，不碰任何上游凭证（区别于凭�
 
 ```
 pi ──OpenAI 协议──▶ new-api ──▶ 网关进程(meilan:9400)
-                                   ├─ 增量剥离（会话哈希链前缀缓存）
+                                   ├─ 增量剥离（每会话 checkpoint {len,prefixHash}）
                                    ├─ 会话黏性（x-session-id → 下游同一会话）
                                    └─ 路由（model → 线）
                                         ├─ freepi  ──HTTP/SSE──▶ 插件服务进程(华为:9402, free-pi-cli 池)

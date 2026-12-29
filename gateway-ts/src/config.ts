@@ -14,7 +14,7 @@ export const IMGDIR=path.join(HOME,'images');
 // 一切皆配置:代码同级 agentline.config.json,不新增环境变量。
 /* 默认代码同级 agentline.config.json;部署/测试可用 AGENTLINE_CONFIG 指另一份(只指位置,值仍在文件里) */
 export const CONFIGF=process.env.AGENTLINE_CONFIG||path.join(path.dirname(fileURLToPath(import.meta.url)),'..','agentline.config.json');
-export type RpcRoute={models:string[];url:string;callback?:string;platform_tokens?:number;real_usage?:boolean;usage_mode?:'fake'|'estimate'};
+export type RpcRoute={models:string[];url:string;callback?:string;platform_tokens?:number;real_usage?:boolean;usage_mode?:'fake'|'estimate';ledger?:string};
 export type DevecoRoute={models:string[];url:string;callback?:string;token?:string;user?:string;agent?:string;provider?:string;model?:string;real_usage?:boolean;usage_mode?:'fake'|'estimate'};
 export type UsageEstimate={prompt_factor?:number;completion_factor?:number;hidden_prompt_tokens?:number};
 export type LogLevel='debug'|'info'|'warn'|'error'|'off';

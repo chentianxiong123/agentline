@@ -24,9 +24,9 @@
 
 ## “增量”只有一层
 
-**网关进程 9400** 用 `SessionStore` 哈希链前缀缓存剥掉已同步历史：命中→只发尾部、压缩→保留会话只发最后一条、其余→全量。
-`wait-req.ts` 收到什么打什么（按 session 过滤），网关附带的 `agentline_fresh`/`agentline_compact` 标记驱动 FRESH/COMPACT。
-`QueueOperator` 把到达的（已剥增量的）请求原样落盘。
+**网关进程 9400** 用每会话 checkpoint `{len,prefixHash}`：new→全量并标记 `agentline_fresh`；append→只发尾部；changed（编辑/分支/压缩）→不重建下游、只发最新真实输入。
+`wait-req.ts` 收到什么打什么（按 session 过滤），只有 `agentline_fresh`（新会话）驱动 FRESH，`COMPACT` 已移除。
+`QueueOperator` 把到达的（已剥增量/已裁剪的）请求原样落盘。
 
 ## 响应方向：agent → pi
 

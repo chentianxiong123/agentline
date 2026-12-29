@@ -2,7 +2,7 @@
 
 pi -> new-api(渠道24) -> 网关进程(唯一,meilan:9400) -> 各线插件服务进程
 
-- **网关进程**：只此一个(meilan:9400)。收 pi 全量历史 → 会话账本前缀缓存剥增量 → 绑 `x-session-id` → 按模型路由。术语见 [TERMS.md](TERMS.md)；端口见 [PORTS.md](PORTS.md)。
+- **网关进程**：只此一个(meilan:9400)。收 pi 全量历史 → checkpoint 哈希缓存判 new/append/changed → 绑 `x-session-id` → 按模型路由。术语见 [TERMS.md](TERMS.md)；端口见 [PORTS.md](PORTS.md)。
 - **插件服务进程**：远端跑 agent 本体，只认“一次输入”，自己管会话与工具：
   - muse 线：VM 192.168.123.100:9401（文件队列 + 接线员）
   - freepi 线：华为 192.168.31.253:9402（`service.mjs` 管 free-pi-cli 池，插件在 CLI 内代理客户端工具）

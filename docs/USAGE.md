@@ -31,8 +31,7 @@ prompt = (Σ est(messages) + est(tools)) × prompt_factor
        + platform_tokens + growth + max(0, rounds-2) × rounds_bonus
 completion = (est(正文) + est(思考) + est(工具参数)) × completion_factor × thinking_mult
            + max(0, rounds-2) × rounds_out_bonus + min_completion
-growth += completion + 500   （累积，封顶 growth_cap）
-压缩回落：pi 压缩 / 历史骤降 -> growth 归零（回到 platform 基线）
+growth += completion + 500   （累积，封顶 growth_cap；到顶后按 cap 回落，不随 pi 压缩重置）
 total  = prompt + completion
 cached = min(platform_tokens + growth, prompt)
 ```

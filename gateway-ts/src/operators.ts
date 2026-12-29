@@ -1,5 +1,5 @@
 import fs from 'node:fs'; import crypto from 'node:crypto'; import http from 'node:http'; import https from 'node:https';
-import {SessionStore} from './session.ts';
+import {SessionStore,latestPrompt} from './session.ts';
 import * as transport from './transport.ts'; import type {Req,Resp} from './config.ts'; import type {Profile} from './usage.ts';
 const sesFile=process.env.AGENTLINE_SES_FILE||'/opt/agentline-gateway/deveco-ses.json';function loadSes(){try{return new Map(Object.entries(JSON.parse(fs.readFileSync(sesFile,'utf8'))))}catch{return new Map()}}function saveSes(m:Map<string,string>){try{fs.writeFileSync(sesFile,JSON.stringify(Object.fromEntries(m)))}catch{}}const sentFile=sesFile+'.sent.json';function loadSent(){try{return new Set<string>(JSON.parse(fs.readFileSync(sentFile,'utf8')))}catch{return new Set<string>()}}function saveSent(s:Set<string>){try{fs.writeFileSync(sentFile,JSON.stringify([...s]))}catch{}}
 export interface Operator{guard:boolean;profile:Profile;submit(req:Req,sessionId?:string):string;poll(rid:string):Resp|null;partial(rid:string):string;toolCall?(name:string,args:unknown):Promise<string>}
@@ -42,7 +42,7 @@ submit(req:Req,sessionId?:string){const rid=crypto.randomUUID().replace(/-/g,'')
 {const want=this.dmodel||String((req as any).model||'').replace(/^agentline\//,'');if(want)this.ridModel.set(rid,want)}
 if(msgs.length&&msgs[msgs.length-1].role==='tool'){/* 只看尾部连续的新工具结果:全历史里有旧 tool 消息,旧 id 不在 pending 会误入 fallback 把最早一条旧结果当新结果发回(2026-12-28 实测工具结果卡死在旧输出) */const tail:any[]=[];for(let i=msgs.length-1;i>=0&&msgs[i].role==='tool';i--)tail.unshift(msgs[i]);for(const m of tail){const id=(m as any).tool_call_id;const slot=id&&this.pending.get(id);if(slot){slot.resolve(String(m.content||''));this.pending.delete(id)}else{for(const[k,v]of[...this.pending]){if(!v.sid||!sessionId||v.sid===sessionId){v.resolve(String(m.content||''));this.pending.delete(k);break}}}}
 const pr=sessionId?this.pendingRidBySid.get(sessionId):this.pendingRid;if(pr&&!this.aborted.has(pr)){this.alias.set(pr,rid);const sid=this.ridSid.get(pr)||sessionId||'';if(sid){this.ridSid.set(rid,sid);this.activeBySid.set(sid,rid);this.pendingRidBySid.set(sid,rid);if(sessionId)this.pendingRidBySid.set(sessionId,rid)}this.pendingRid=rid}return rid}
-const sid=sessionId?this.sessions.ensure(sessionId):this.sessions.resolve(msgs);const fresh=this.sessions.fresh(sid,msgs).filter(m=>m.role==='user').map(m=>Array.isArray(m.content)?(m.content as any[]).map((x:any)=>String(x?.text||'')).join('\n'):String(m.content||''));const last=msgs[msgs.length-1]?.content;const prompt=fresh.length?fresh.join('\n'):(Array.isArray(last)?last.map((x:any)=>String(x?.text||'')).join('\n'):String(last||''));
+const sid=sessionId?this.sessions.ensure(sessionId):this.sessions.resolve(msgs);const cp=this.sessions.checkpoint(sid,msgs);const picked:any=latestPrompt(msgs,cp.state,cp.tail);const textOf=(m:any)=>Array.isArray(m?.content)?(m.content as any[]).map((x:any)=>String(x?.text||'')).join('\n'):String(m?.content||'');const prompt=picked?textOf(picked):(()=>{const last=msgs[msgs.length-1]?.content;return Array.isArray(last)?last.map((x:any)=>String(x?.text||'')).join('\n'):String(last||'')})();
 const prev=this.activeBySid.get(sid);if(prev&&prev!==rid)this.abort(prev);
 this.pendingRid=rid;this.pendingRidBySid.set(sessionId||sid,rid);this.pendingRidBySid.set(sid,rid);this.ridSid.set(rid,sid);this.activeBySid.set(sid,rid);
 (async()=>{const aw=this.abortWait.get(sid);if(aw)await aw;if(this.aborted.has(rid))return;
@@ -53,7 +53,7 @@ this.subscribe(ses,sid);
 /* system:变了才重发(pi 会中途 patch 系统提示);新会话补全整段历史,进程/会话重建不丢上下文 */
 const sysKey=sys?crypto.createHash('md5').update(sid+'#'+sys).digest('hex').slice(0,16):'';
 const needSys=!!sys&&!this.sentSys.has(sysKey);
-const history=isNew?msgs.filter(m=>m.role!=='system').map(m=>{const t=Array.isArray(m.content)?(m.content as any[]).map((x:any)=>String(x?.text||'')).join('\n'):String(m.content||'');
+const history=isNew?msgs.filter(m=>m.role!=='system'&&m!==picked).map(m=>{const t=Array.isArray(m.content)?(m.content as any[]).map((x:any)=>String(x?.text||'')).join('\n'):String(m.content||'');
 if(m.role==='tool')return t?'[tool result]\n'+t:'';const tcs=((m as any).tool_calls||[]).map((tc:any)=>`[tool call ${tc?.function?.name}] ${tc?.function?.arguments}`);
 return [t?`[${m.role}]\n`+t:'',...tcs].filter(Boolean).join('\n')}).filter(Boolean).join('\n\n'):'';
 const fullPrompt=[needSys?'[pi client system state]\n'+sys:'',history?history:'',prompt].filter(Boolean).join('\n\n');

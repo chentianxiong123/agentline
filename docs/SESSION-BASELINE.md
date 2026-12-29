@@ -1,101 +1,124 @@
 # 会话基准（Session Baseline）
 
-> 状态：**目标基准**（取代旧的哈希链 / 前缀缓存 / compact-miss 修补话题）。  
-> 当前代码里仍保留旧实现，迁移完成前旧行为还在；本文件是唯一设计口径，迁移后以本文为准。  
-> 其余文档如与本文件冲突，以本文件为准。
-
+> 状态：**已落地**（2026-12-29）——代码已按本文迁移，测试 282 全绿；部署重启见各机安排。  
+> 本文是 AgentLine 会话同步的唯一口径；旧哈希链/compact-miss 方案作废。
 
 ## 0. 先分清三个“压缩”（不能混）
 
-1. **pi 摘要请求拦截（网关请求层，永久保留）**：pi 发来 summarization 请求（system 含 `You are a context summarization assistant.` + user 含 `conversation to summarize`/`NEW conversation messages`/`earlier context...`，user content 可能是数组）→ 网关**不转发给任何线**，直接回空摘要（`content:""`、`finish_reason:"stop"`、usage 0，日志 `compaction-intercept`）。pi 自己本地收缩上下文，远端 agent 记忆不受影响。这跟哈希链/会话同步无关，**新方案里照旧保留**。
-2. **pi 压缩后的正常请求（会话同步层，旧逻辑删除）**：pi 压缩完本地历史后，下一轮正常 user 请求会带着压缩标记/变短的历史来。旧 `SessionStore` 的 `compact` 分支、`COMPACT` 标记、growth 回落都在处理这个；**新基准不再做**：同 sid 继续复用下游会话，只发最新输入。
-3. **远端 agent 自己的上下文压缩**：平台/宿主（deveco/freepi/muse/freebuff）内部行为，网关不管。
+1. **pi 摘要请求拦截（网关请求层，永久保留）**
+   - pi 发来 summarization 请求：system 是 `SUMMARIZATION_SYSTEM_PROMPT`（`You are a context summarization assistant.`），user 是 content 数组 `[{type:"text", text: ...}]`，内含 `<conversation>...` + 摘要提示词（首次/更新/turn-prefix/branch）。
+   - pi 源码里 `completeSummarization` 设 `cacheRetention:"none"`，所以没有 `x-session-id` 会话亲和头（不是因为它不算普通消息）。
+   - 网关按 **system+user 双特征** 识别（`content` 数组也识别），**不转发给任何线**，直接回空摘要：`content:""`、`finish_reason:"stop"`、usage 0，日志 `compaction-intercept`。
+   - pi 本地瘦身、对话不断、摘要不污染；远端 agent 记忆不受影响。**和会话同步无关，永远保留。**
+
+2. **pi 压缩后的正常请求（会话同步层）**
+   - 压缩后 pi 本地历史带压缩摘要（`compactionSummary` 在 pi 内部转为 role=user，前缀 `The conversation history before this point was compacted into the following summary:`）。
+   - 新基准：**不重建下游、不做 compact/miss 修补、不回落 growth**；同 sid 复用下游，只发最新真实输入。
+   - 压缩摘要本身是合成 user 消息，发输入时要按前缀跳过（见 `latestPrompt`）。
+
+3. **远端 agent 自己的上下文压缩**
+   - deveco/freepi/muse/freebuff 平台/宿主内部行为，网关不管。
 
 ## 1. 产品契约：不是通用 OpenAI API
 
-AgentLine 是 **有会话黏性的远端 agent 接线层**，不是无状态通用 chat API。
+AgentLine 是**有会话黏性的远端 agent 接线层**，不是无状态通用 chat API。
 
-- **`x-session-id` 就是会话本体**：同一个 sid 对应同一条下游 agent 会话，远端记忆延续。
-- 网关只负责“路由 + 把当轮新输入交给下游”，**不负责镜像 pi 的历史、不负责修复下游记忆**。
-- 用户自己改历史、分支、回滚、pi 本地压缩后的历史变化、切线路，导致远端记忆与 pi 本地不一致——**这是用户自己的责任**；想干净重来就开新 pi 会话（新 sid）或明确重置。（注意：第 0 节的 pi 摘要请求拦截不在此列，仍由网关回空拦截。）
-- 不为下游做过度保护：freepi 只有 4 个上游槽位且冷启动 20–30s，不能因为“历史变了/切模型”就自动新建下游把槽位和延迟炸掉。
+- **`x-session-id` 是会话身份**：同一个 sid 绑定同一个下游会话，远端记忆延续。
+- 网关只负责“路由 + 把当轮新输入交给下游”；**不镜像 pi 历史、不自动修复下游记忆**。
+- 用户自己改历史、分支、回滚、切线路、pi 本地压缩后的历史变化，导致远端记忆与 pi 本地不一致——**用户自己的责任**；想干净重来就开新 pi 会话（新 sid）或明确重置。
+- 不为下游做过度保护：freepi 只有 4 个上游槽位且冷启动 20–30s，不能因“历史变了/切模型”就自动新建下游把槽位和延迟炸掉。
 
-## 2. 极简规则（三条）
+## 2. 网关 checkpoint 哈希缓存（meilan 层）
 
-| 情况 | 动作 |
-|---|---|
-| 映射存在（同 sid、同线、下游活着） | **复用下游会话**，只发最新这一轮输入（user 消息；工具结果走工具回环） |
-| 新 sid / 该线第一次收到这个 sid / 下游真丢了（服务 gen 丢失、deveco 404） | **新建下游会话 + 用当前完整历史初始化一次**；之后只发最新输入 |
-| pi 摘要请求（summarization） | **网关双特征识别→拦截回空**（`compaction-intercept`），不转发、不调下游 |
-| pi 压缩后的正常请求 / 编辑 / 分支 / 回滚 / 切到别的线 | **网关不修补、不重建**：下游记忆继续；切回原线时下游还活着就复用，不重复冷启动 |
+每会话不存 chain[]，只存一个 checkpoint：
 
-- 不再存每会话消息哈希链，不做前缀比对、不做 compact/miss 三态判定；**但摘要请求拦截（第 0 节）保留**。
-- 新下游初始化时：完整历史只放**一次**（格式化为上下文），prompt 只放最新 user，**不要历史 + 所有 user 重复拼**。
-- 下游服务真的丢失/重建时按“新下游”处理：建新会话 + 全量历史重放一次（这是不可避的失败代价）。
+```ts
+{ len: number, prefixHash: string }
+// len = 上一轮 body(非 system) 消息条数
+// prefixHash = 上一轮 body 的整体 md5(含 role/content/tool_calls/tool_call_id/name)
+```
+
+- 存内存 LRU（`AGENTLINE_SEEN_CAP` 默认 200），按线分文件持久化到 `AGENTLINE_SEEN_FILE` 对应的 `.rpc` / `.deveco` / 默认文件（每会话约 100B；250ms 防抖写）。
+- 多 rpc 线用 `RpcRoute.ledger` 指定独立后缀（如 `ledger:"freebuff"` → `seen.json.rpc-freebuff`），避免多 operator 共用整表互相覆盖。
+- 旧版 `{chain,lastLen}` 文件条目加载时只当作“已初始化热会话”：首次按 `changed` 续接（不 FRESH），下一轮覆盖为 `{len,prefixHash}`；摘要请求拦截不依赖它。
+
+### 判定只有三种
+
+| 状态 | 条件 | 本地有状态线（freepi/deveco/freebuff） | muse 队列线 |
+|---|---|---|---|
+| `new` | 无 checkpoint（新 sid/该线首次/缓存丢失） | 新建下游（若下游已有映射则复用）+ 完整历史初始化一次；prompt 最新真实 user | 全量 body + `agentline_fresh` 开新接线员会话 |
+| `append` | 当前 body 前 `len` 条的 hash == `prefixHash` | 复用下游；取尾部第一条真实 user 作 prompt（hook 追加在真 user 后面的 custom 不会误取） | 只发尾部新增消息（含并行 tool 结果全部） |
+| `changed` | 前缀 hash 不一致（编辑/分支/回滚/压缩/长度骤变） | **绝不重建下游**；只发最新真实 user（跳过合成摘要） | 只发最新非合成输入，不换接线员、不发 FRESH |
+
+- 新下游/下游丢失（RPC 服务无 session/进程重建 `gen` 变化、deveco 404）→ 走重建 + 完整历史重放一次（唯一例外；失败代价不可避）。
+- RPC 网关重启后 `storedGen=-1` 但服务 session 仍在 → 视为热会话，不重发 history。
+- 并发/重试：工具回环 pending 仍按 `call_id` 精确匹配；same sid 由现有 busy/abort 机制串行；checkpoint 只是增量/去重判断，不用于“保护下游状态”。
+
+### 消息选择规则（`latestPrompt` / 尾部 tool）
+
+- 尾部连续 `role:"tool"` 消息全部取出（并行工具结果不能只取最后一条），由 RPC/Deveco 的 pending 回环 resolve 或 muse 队列转给 wait-req。
+- 合成 user 消息跳过（`isSyntheticUser`）：`The conversation history before this point was compacted...`、`The following is a summary of a branch...`。
+- 正常 append：用尾部**第一条非合成 user**（避免 `before_agent_start` 等 hook 追加在真 user 后面的 custom 消息被当成用户输入）。
+- changed/new：用整段 body 里**最后一条非合成 user**；没有则回退最后一条消息。
+- system/tools：本地线每轮带 `system`/`tools`，服务/Deveco 按小 hash 判重后重发 setup（只跟踪 system/tools，不跟踪消息历史）；新下游初始化时必带。
+- 图片：随最新 user 的 content 数组 inline（RPC `prompt.images` / deveco FilePart），不能只取文本。
 
 ## 3. 各线落地
 
-### freepi / freebuff / deveco（有状态本地线）
-- 持久化/内存保留：`x-session-id → 下游会话` 映射
-  - deveco：`deveco-ses.json`（+ 小的 system 已发送哈希 `deveco-ses.json.sent.json`，只跟踪 system/tools，不跟踪消息历史）
-  - freepi/freebuff：服务侧 session 状态 / `gen`；映射丢了就按下游丢失重建
-- 已有会话：只发最新 user 消息；工具结果通过 pending / tool 回环，不进普通 prompt
-- 新会话 / 下游丢失：system + 完整历史文本初始化一次，然后只发最新 user
-- system/tools 变化：仍可用小哈希判重后重发 setup（与消息历史无关，保留）
+### freepi / freebuff / deveco
+- 持久化/内存：`x-session-id → 下游会话` 映射
+  - deveco：`deveco-ses.json` + system 小哈希 `deveco-ses.json.sent.json`
+  - freepi/freebuff：服务侧 session/gen；RPC checkpoint 文件按 `ledger` 后缀独立
+- 已有下游 + append/changed：只发最新真实 user（tool 走回环）；不因历史变化重建
+- 新下游/下游丢失：system + 完整历史初始化一次（**history 不包含当前最新 user，避免 history + prompt 重复**），prompt 最新 user
+- system/tools 变化：服务侧 setup 判重重发
 
-### muse 队列线（文件队列 + 接线员）
-- 已有会话：只把最新新增消息交给 wait-req（含 tool 结果）；pi 压缩后的历史变化/编辑不触发重建或换接线员；摘要请求仍由 9400 拦截回空
-- 新 sid：才打 `FRESH` 让接线员开新 agent 会话
-- 需要一个极小的“已初始化 sid 集合”（或看 queue/<sid> 目录是否存在），**不存消息哈希链**
-- 不再需要 `COMPACT` / 前缀 miss 判定（指压缩后的历史同步标记；摘要请求拦截仍在 9400 保留）；旧 `FRESH/COMPACT` 规则随迁移去掉
+### muse 队列线
+- 新 sid → 全量 + `FRESH`；append → 尾部全部新增消息；changed → 最新非合成输入，不发 FRESH、不换接线员
+- 去掉 `COMPACT` 标记和前缀 miss 判定（摘要请求仍由 9400 拦截回空）
+- `tools.seen.json` 只做工具清单差异打印
+
+### 模型切换
+- 映射/checkpoint 按线独立；切到新线：该线无 checkpoint → new → 新下游+全量历史一次；切回旧线：旧下游还活着就复用（checkpoint 仍匹配时可 append，否则 changed 最新 user），不主动杀，靠 idle/LRU 回收。
+- 同线内不按请求切模型；切换线路后远端记忆与另一条线的回复不互通 = 用户责任。
 
 ## 4. 持久化只剩什么
-- `x-session-id → 下游会话` 映射（deveco-ses、RPC service 侧 session/gen、muse 已初始化标记）
-- system/tools 小哈希（可选，仅用于 setup 判重）
-- 下游自己的持久状态：deveco SQLite 会话、freepi CLI 会话、VM queue 文件/图片、freebuff 本地配置
-- 配置、日志（`log_level`）、估算用 growth 计数
-- **删除**：`seen.json*` 里的 `chain[]` / `lastLen` 哈希账本，以及围绕它的 compact/miss/FRESH 修补逻辑（摘要请求拦截 `compaction-intercept` 不删）
+- meilan：每会话 checkpoint `{len,prefixHash}`（100B 级，按 `.rpc/.deveco` 后缀分文件）、`deveco-ses.json`/`.sent.json`、配置/日志/growth 估算计数
+- 下游：deveco SQLite 会话、freepi/freebuff 服务会话状态、VM queue/images、system 小哈希
+- **已删除**：`chain[]`/`lastLen` 哈希链、`compact/miss` 三态修补、`COMPACT` 标记、`compact_reset_keep`/压缩 growth 回落、`wait-req` 前缀 miss 文案
 
 ## 5. 旧设计为什么被推翻（复杂度记录）
 
-旧方案（作废）为了“保护下游状态一致”，做了：
+旧方案（作废）为了“保护下游状态一致”：
+- 每会话存 600+ 条消息 md5 `chain[]` + `lastLen`（30KB/21KB）；每轮重算全历史哈希
+- 三态 hit / compact（压缩标记或长度骤降<50%）/ miss；压缩回落 growth；miss 拼所有 user prompt 修补下游
+- 多份账本文件与多 rpc 线共用 `.rpc` 冲突；`FRESH`/`COMPACT` 契约、探针残留清理、映射内存/文件同步……
 
-- 每会话存 600+ 条消息的 md5 `chain[]` + `lastLen`（30KB/21KB/会话）
-- 每轮请求对完整历史（600+ 条、1.7MB）重算所有消息哈希
-- 三态判定：前缀命中 hit / 压缩后历史同步 compact（压缩标记或长度骤降<50%）/ 未命中 miss（注意：这是压缩后的历史同步分支，**不是**摘要请求回空拦截）
-- 压缩后历史同步 compact 时回退 `usage_estimate` growth；miss 时尝试拼历史修补下游（摘要请求拦截 `compaction-intercept` 是另一条独立逻辑，保留）
-- 多份账本文件 `seen.json` / `.rpc` / `.deveco`；多 rpc 线还会共用 `.rpc` 互相覆盖
-- `FRESH` / `COMPACT` 标记、wait-req 契约、账本探针残留清理、映射删除/内存旧表同步……
+踩坑：
+- 本地有状态线 miss 把全部历史 user 拼给旧会话 → 重复上下文/旧分支残留；新 deveco 会话 history+prompt 重复
+- pi 压缩碰不到远端记忆，旧 compact 历史同步判定却引发 growth 回落/标记连锁逻辑
+- freepi 4 槽位+20–30s 冷启动下“miss/切模型就新建下游”不可接受
+- 真正需要同步的只是“上一轮同步到哪”，不需要保存每条消息哈希
 
-实际踩到的困难：
-- 本地有状态线 miss 时把全部历史 user 消息拼成 prompt 发给旧会话——重复上下文、旧分支记忆还在；新 deveco 会话还可能 history + prompt 重复拼一遍
-- pi 压缩其实碰不到远端 agent 记忆（摘要请求回空拦截负责让 pi 本地压缩不断线），旧 SessionStore 的 compact 历史同步判定却仍引发 growth 回落/标记等连锁逻辑
-- 下游会话重启/账本丢失/映射不同步等边界层出不穷，为了“保下游”反而让网关更脆弱
-- freepi 4 槽位 + 20–30s 冷启动下，“miss 就新建下游”代价不可接受；为了省哈希而重建会话完全本末倒置
-- 账本文件只是历史哈希，不是会话身份；会话身份本来就是 `x-session-id`
+## 6. 旧 vs 新（checkpoint）
 
-## 6. 旧 vs 新
-
-| 维度 | 旧（哈希链） | 新（纯 sid 绑定） |
+| 维度 | 旧（哈希链） | 新（checkpoint 哈希缓存） |
 |---|---|---|
-| 身份 | x-session-id + 指纹兜底 | x-session-id |
-| 每轮决策 | hit/compact/miss 三态 | 映射在→复用发最新；不在→新建+全量初始化 |
-| 存储 | 每会话 20–30KB chain | 映射/初始化标记，几十字节 |
-| CPU | 每轮 md5 全历史 | 无消息哈希 |
-| 摘要请求拦截 | 双特征 → 回空 `compaction-intercept` | **保留不变** |
-| 压缩后历史/编辑/分支 | hash compact/miss 特判、回落、修补 | 不处理，用户负责；要干净开新 session |
-| 下游丢失 | gen/404 重建 | 同左（保留） |
-| freepi 4 槽位 | miss/切模型可能新建踢槽位 | 只有新 sid/下游丢失才新建 |
-| 代码/文档复杂度 | 高（大量边界/标记/账本文件） | 低（三条规则） |
+| 身份 | x-session-id + 指纹兜底 | x-session-id + 指纹兜底 |
+| 每轮决策 | hit/compact/miss 三态 + 修补 | new/append/changed 三态（不重建下游） |
+| 存储 | 每会话 20–30KB chain[] | 每会话 ~100B `{len,prefixHash}` |
+| CPU | 每轮 md5 全历史 | 每轮 md5 前缀+全量（毫秒级；可接受） |
+| 摘要请求拦截 | 双特征→空摘要 `compaction-intercept` | **保留不变** |
+| 压缩/编辑/分支 | hash compact/miss 特判、回落、修补 | changed：只发最新真实输入，不重建，用户负责 |
+| 下游丢失 | gen/404 重建 | 同左（保留，唯一全量历史初始化场景） |
+| freepi 4 槽位 | miss/切模型可能新建踢槽位 | 只有 new sid/下游丢失才新建 |
+| 并发/工具 | 尾部连续 tool 消息 + pending | 同左（保留） |
 
-## 7. 迁移清单（待代码执行）
-
-1. 删除 `SessionStore` 的消息哈希链/前缀/compact/miss 逻辑；保留/改为极简 sid 映射或 initialized 集合；**保留网关摘要请求拦截 `compaction-intercept`**
-2. RpcOperator / DevecoOperator：
-   - 已有下游会话 → 只发最新 user（tool 结果走 pending 回环）
-   - 新 sid / 下游丢失 → 建会话 + full history 初始化一次，prompt 只留最新 user
-   - 删除“miss 把所有 user 消息拼 prompt”、避免 history+prompt 重复
-   - 保留 system/tools 小哈希判重或按需发送
-3. muse 队列线：FRESH 仅由新 sid 触发；去掉压缩后历史同步的 COMPACT/前缀判定（摘要请求仍在 9400 回空拦截）；wait-req/OPERATOR_PROMPT 同步
-4. 删除 `seen.json*` 哈希账本文件及清理逻辑；相关测试（session/log/rpc/deveco/forward 等）改测新语义
-5. 清理文档中旧的“前缀缓存/哈希链/compact/miss”描述，本文为唯一基准；压缩拦截文档保留
+## 7. 实现状态（2026-12-29 已迁移）
+- `gateway-ts/src/session.ts`：`SessionStore.checkpoint()` + `latestPrompt` / `isSyntheticUser` / `hashMsgs`；移除 chain[]/compact/miss/onCompact
+- `rpc-operator.ts`：checkpoint + 最新真实 user prompt；网关重启热会话不重发 history；`ledger` 后缀可配
+- `operators.ts`（Deveco）：checkpoint + 最新 user prompt；新会话 history 排除最新 user 防重复；system 小哈希保留
+- `server.ts`：muse/upstream 走 checkpoint（new→全量+FRESH；append→tail；changed→最新输入）；`agentline_compact` 移除；不再重置 growth
+- `wait-req.ts`：FRESH 仅 new；移除 COMPACT；`OPERATOR_PROMPT.md` 同步
+- `usage.ts`：移除 `resetGrowth/compact_reset_keep` 路径（growth 仍按 cap 回落）
+- 测试：session/upstream 等按新语义更新；删除 `compact-fallback`；282/282 通过

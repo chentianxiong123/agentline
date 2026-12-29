@@ -12,7 +12,7 @@
 - ryzen 只开发不部署；meilan 是本地服务器；华为机类似 VM；不用 systemd，用 setsid+supervisor/脚本巡检
 - 缺 x-session-id 严格 400；代码先在 ryzen `/mnt/shared/agentline` 改、mock 测试全绿再同步部署；部署后 curl /healthz 并实发一条带 x-session-id 请求
 - 重启服务先确认旧进程端口释放；启动脚本必须 setsid nohup 后台化，否则 ssh 假阻塞
-- 压缩拦截在网关 9400 生效：双特征识别回空日志 `compaction-intercept`；会话账本按压缩判定保留会话、只发最新一条
+- 摘要请求拦截在网关 9400 生效：双特征识别回空日志 `compaction-intercept`（永久保留）；会话同步用 checkpoint `{len,prefixHash}`（new/append/changed；changed 不重建下游）
 - 用量：freepi/deveco `real_usage:true` 真实 token；muse 走估算（platform+growth+rounds+抖动），见 docs/USAGE.md
 - 工具回调：freepi/freebuff 由网关 `/agentline-setup` 注入 callback；deveco 随消息 `[agentline-callback]` 标记由插件按 session 记住；不写死地址
 - 在线模型：`agentline/muse-spark-1.3`、`agentline/deepseek-v4.1-flash-1214`（freepi 小写）、`agentline/DeepSeek-V4.1-Flash-1214`（deveco 大写）；按 model 路由，不留别名；同 session 切线不衔接，切模型开新 session
