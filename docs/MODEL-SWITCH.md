@@ -11,7 +11,7 @@
 - 按请求 `model` 名路由到对应线路；同线内不切模型；切模型请开新 session
 - freebuff 尚未加入网关/new-api，避免未验证就暴露
 
-## deveco 必须显式 model（2026-12-27 踩坑）
+## deveco 必须显式 model
 
 不指定 model 时 `deveco serve` 抛 `ProviderNoProvidersError`（500）；`/provider` 的 default 不可靠。
 消息体固定带 `{"model":{"providerID":"deveco","modelID":"DeepSeek-V4.1-Flash-1214"}}`，modelID 取 `deveco[].model`。

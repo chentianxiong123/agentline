@@ -5,7 +5,7 @@ cd gateway-ts && node --test --test-concurrency=1 test/*.test.ts
 # 需要可写的 HOME 时：AGENTLINE_HOME=/tmp/alhome ...
 ```
 
-**34 个测试文件 / 282 例**，全部本地进程内跑完。不需要真 free-pi、deveco、模型额度。
+**34 个测试文件 / 282 例**，全部本地进程内跑完；不需要真 free-pi、deveco、模型额度。
 
 ## 分层
 
@@ -26,4 +26,4 @@ cd gateway-ts && node --test --test-concurrency=1 test/*.test.ts
 ## 没覆盖（需要人工）
 - 真模型 / 真 free-pi-cli / 真 deveco serve / 真 freebuff（需登录）
 - 真实 pi 客户端端到端（模型名 → new-api → 9400 → 插件服务 → 工具回环）
-- 类型检查：项目零依赖，Node 直接 strip TS，**没有 tsc**（见 docs/TODO.md）
+- 类型检查：项目零依赖，Node 直接 strip TS，无 tsc

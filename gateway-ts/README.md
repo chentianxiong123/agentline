@@ -1,3 +1,5 @@
 # gateway-ts
 
-AgentLine gateway TypeScript 重构,零运行时依赖,只用 node 内置。运行: `node src/server.ts`(需 node>=22 type stripping)或 `npx tsc` 后 `node dist/server.js`。环境变量见 src/config.ts。
+AgentLine 网关（TypeScript，零运行时依赖，只用 Node 内置；Node >=22，直接 `node src/server.ts` 运行）。
+配置在 `agentline.config.json`，环境变量见 `src/config.ts`。
+测试：`AGENTLINE_HOME=/tmp/alhome node --test --test-concurrency=1 test/*.test.ts`。

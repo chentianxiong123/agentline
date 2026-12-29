@@ -1,4 +1,4 @@
-# 待办（2026-12-29）
+# 待办
 
 ## 待做
 1. **freebuff 线（9404）**：服务+arm64 fork 已部署；待华为机 `/root/freebuff-fork/freebuff login` 后真机 smoke，再定模型名并加网关 rpc 路由 + new-api 渠道24（原名带 `agentline/` 前缀，不留别名）

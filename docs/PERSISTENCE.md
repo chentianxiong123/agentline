@@ -1,4 +1,4 @@
-# 持久化清单（2026-12-29）
+# 持久化清单
 
 ## VM（home=/home/hatch，home 持久、系统盘随换机清）
 - 代码/服务：`/home/hatch/workspace/agentline`（源码 + queue + 日志）

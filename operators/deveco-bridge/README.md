@@ -40,5 +40,5 @@ DEVECO_DISABLE_MEMORY=1 DEVECO_DISABLE_MCP_GUIDE=1 DEVECO_DISABLE_ANALYTICS=1 DE
 ## 已知坑
 1. **插件只能一个 default export**：还有具名导出会报 `Plugin export is not a function` 导致插件不加载；
    测试用的 MARK/buildPlugin 挂在 default 函数上。
-2. **`~/.config/deveco/tool/` 留空**：遗留脚本会冒名顶替插件工具并 POST 到旧地址，导致 66s ETIMEDOUT。
+2. **`~/.config/deveco/tool/` 必须留空**：里面的脚本会冒名顶替插件工具并导致 66s ETIMEDOUT。
 3. 认证是 **HTTP Basic** 不是 Bearer；只绑 127.0.0.1 时远端会 ECONNREFUSED，必须 0.0.0.0。
