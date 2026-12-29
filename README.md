@@ -28,7 +28,7 @@ pi ──OpenAI 协议──▶ new-api(渠道24) ──▶ 网关进程(meilan:
 
 - **会话基准**：见 [docs/SESSION-BASELINE.md](docs/SESSION-BASELINE.md)。目标方案是纯 `x-session-id` 绑定：
   映射存在就复用下游会话、只发最新输入；新 sid/下游丢失才新建下游并全量历史初始化一次；
-  历史编辑/压缩/分支归用户责任，网关不做哈希比对/compact-miss 修补（当前代码仍含旧实现，按迁移清单收敛）。
+  pi 摘要请求仍由网关双特征拦截回空（`compaction-intercept`，保留）；pi 压缩后的历史变化/编辑/分支/切线路归用户责任，网关不做哈希比对/compact-miss 修补（当前代码仍含旧实现，按迁移清单收敛）。
 - **识图**：网关把 data: 图片解码落盘 `~/workspace/agentline/images/`
   （内容 md5 命名去重），消息里换成路径标记，接线员 read 文件看图。
   注意 pi 压缩后 image_url 部件无 type 字段，提取只认 data:image 前缀。
@@ -37,8 +37,8 @@ pi ──OpenAI 协议──▶ new-api(渠道24) ──▶ 网关进程(meilan:
 - **用量**：freepi / deveco 线 `real_usage: true` → 透传宿主真实 token；muse 线无 usage 通道 →
   网关文本估算（platform + growth + rounds + 抖动 + 压缩回落）。
   所有映射满足 OpenAI 协议：`total=prompt+completion`、reasoning∈completion、cached≤prompt。见 docs/USAGE.md。
-- **压缩拦截**：pi 压缩请求双特征识别（summarization system + 摘要提示词，覆盖首次/更新/turn-prefix，user content 数组也识别），
-  网关拦截回空摘要，pi 本地瘦身、对话不断、摘要不污染；压缩后会话账本保留会话、只转发最新一条。
+- **摘要请求拦截（保留，与哈希账本无关）**：pi 压缩请求双特征识别（summarization system + 摘要提示词，覆盖首次/更新/turn-prefix，user content 数组也识别），
+  网关拦截回空摘要，pi 本地瘦身、对话不断、摘要不污染；压缩后的正常请求按会话基准处理（旧账本 compact 分支待迁移删除）。
 - **包体积敏感**：pi 每轮全量重发历史，历史图片 base64 是头号税；压缩只摘要旧文本、保留近期图片。
 
 ## 运行
