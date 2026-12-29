@@ -17,10 +17,10 @@ return json(res,200,{object:'list',data:[...new Set([...operators.ROUTES.keys(),
 if(req.method==='GET'&&p==='/healthz')return json(res,200,{ok:true,sha:process.env.AGENTLINE_SHA||'unknown',uptime:Math.round(process.uptime())});
 if(req.method==='POST'&&p==='/tool-call'){/* 工具回调(局域网):必须带网关 token,否则任何人都能让 pi 执行命令 */if(!auth(req))return json(res,401,{error:{message:'unauthorized',type:'unauthorized'}});const b=await body(req);
 const ops=[...new Set(operators.ROUTES.values())];const qs=(req.url.split('?')[1]||'');const qsid=new URLSearchParams(qs).get('s')||String(b.sessionID||'');/* 回调带 ?s=<网关session> 或 sessionID,按它精确路由 *//* 必须能对上具体会话才处理:否则伪造/过期的回调会挂 300s 占槽 */
-const op=qsid?ops.find(o=>typeof (o as any).ownsSession==='function'&&(o as any).ownsSession(qsid)):undefined;if(op?.toolCall){const t0=Date.now();log('tool-call',{qsid,op:(op as any).constructor?.name||'',name:String(b.name),sessionID:String(b.sessionID||''),from:String(req.headers['x-agentline-session']||'')});
-  try{const r=await op.toolCall(String(b.name),b.arguments||{},String(b.sessionID||qsid||''));log('tool-call-done',{qsid,ms:Date.now()-t0});return json(res,200,{result:r})}
-  catch(e){log('tool-call-error',{qsid,ms:Date.now()-t0,error:String((e as Error).message||e)});return json(res,502,{error:{message:String((e as Error).message||e)}})}}
-log('tool-call-miss',{qsid,hasOp:!!op,hasToolCall:!!(op as any)?.toolCall,path:p});
+const op=qsid?ops.find(o=>typeof (o as any).ownsSession==='function'&&(o as any).ownsSession(qsid)):undefined;if(op?.toolCall){const t0=Date.now();log('tool-call',{qsid,op:(op as any).constructor?.name||'',name:String(b.name),sessionID:String(b.sessionID||''),from:String(req.headers['x-agentline-session']||'')},'debug');
+  try{const r=await op.toolCall(String(b.name),b.arguments||{},String(b.sessionID||qsid||''));log('tool-call-done',{qsid,ms:Date.now()-t0},'debug');return json(res,200,{result:r})}
+  catch(e){log('tool-call-error',{qsid,ms:Date.now()-t0,error:String((e as Error).message||e)},'error');return json(res,502,{error:{message:String((e as Error).message||e)}})}}
+log('tool-call-miss',{qsid,hasOp:!!op,hasToolCall:!!(op as any)?.toolCall,path:p},'warn');
 return json(res,404,{error:{message:'no operator with toolCall'}})}
 if(req.method!=='POST'||!(p==='/v1/chat/completions'||p==='/chat/completions'))return json(res,404,{error:{message:'not found'}});
 if(!auth(req))return json(res,401,{error:{message:'unauthorized'}});
@@ -33,7 +33,7 @@ if(!localOp&&!upstream)return json(res,400,{error:{message:'unknown model: '+(r.
 const flatText=(c:unknown)=>typeof c==='string'?c:Array.isArray(c)?c.map((x:any)=>typeof x==='string'?x:String(x?.text??x?.content??'')).join('\n'):String(c??'');
 const sysText=flatText(msAll[0]?.content),lastText=flatText(lastUser?.content);const isSummary=msAll[0]?.role==='system'&&sysText.includes('You are a context summarization assistant.')&&/conversation to summarize|NEW conversation messages to incorporate|earlier context from an ongoing conversation/.test(lastText);if(isSummary){log('compaction-intercept',{model:r.model,msgs:msAll.length});const u={prompt_tokens:0,completion_tokens:0,total_tokens:0};if(r.stream){res.writeHead(200,{'Content-Type':'text/event-stream'});res.write('data: '+JSON.stringify({id:'chatcmpl-compact',object:'chat.completion.chunk',created:0,model:r.model,choices:[{index:0,delta:{role:'assistant',content:''},finish_reason:null}]})+'\n\n');res.write('data: '+JSON.stringify({id:'chatcmpl-compact',object:'chat.completion.chunk',created:0,model:r.model,choices:[{index:0,delta:{},finish_reason:'stop'}],usage:u})+'\n\n');res.write('data: [DONE]\n\n');return res.end();}return json(res,200,{id:'chatcmpl-compact',object:'chat.completion',created:0,model:r.model,choices:[{index:0,message:{role:'assistant',content:''},finish_reason:'stop'}],usage:u});}if(upstream){const ms=msAll;
 if(!headerSid)return json(res,400,{error:{message:'missing x-session-id header (strict mode)',type:'missing_session_id'}});const sid=localSessions.ensure(headerSid);
-mother.ensure(sid);const fw=localSessions.freshWith(sid,ms,()=>resetGrowth(Number((loadConfig().usage_estimate as any)?.compact_reset_keep??0)));const f=fw.msgs;if(!headerSid)log("no-session-id",{sid,total:ms.length,fresh:f.length,note:"缺 x-session-id,回落指纹"});
+mother.ensure(sid);const fw=localSessions.freshWith(sid,ms,()=>resetGrowth(Number((loadConfig().usage_estimate as any)?.compact_reset_keep??0)));const f=fw.msgs;if(!headerSid)log("no-session-id",{sid,total:ms.length,fresh:f.length,note:"缺 x-session-id,回落指纹"},'warn');
 const rid0=crypto.randomUUID().replace(/-/g,'').slice(0,16);
 return relay(r,req.headers.authorization||'',res,upstream,sid,{...r,agentline_fresh:fw.mode==='miss'||undefined,agentline_compact:fw.mode==='compact'||undefined,messages:(()=>{const out=f.length?[...f]:ms.slice(-1);const sys=ms.find(m=>m.role==='system');if(sys&&/deepseek-v4|freepi/i.test(String(r.model||''))&&!out.includes(sys))out.unshift(sys);return out})()},rid0);}
 const op=localOp||operators.route(r.model);extractImages(r,{inline:op instanceof operators.RpcOperator||op instanceof operators.DevecoOperator});
@@ -46,10 +46,10 @@ send(protocol.chunk(rid,r,{role:'assistant',content:''})); let sent=0; let sentR
 while(Date.now()-t0<TIMEOUT*1000){const rt=(op as any).partialReasoning?String((op as any).partialReasoning(rid)||''):'';if(rt.length>sentR){send(protocol.chunk(rid,r,{reasoning_content:rt.slice(sentR)}));sentR=rt.length;lastBeat=Date.now()}const txt=op.partial(rid);
 if(txt.length>sent){send(protocol.chunk(rid,r,{content:txt.slice(sent)}));sent=txt.length}
 const resp=op.poll(rid);
-if(resp){if(resp.error){log('resp-error',{id:rid,wait_s:+((Date.now()-t0)/1000).toFixed(3),error:resp.error,stream:true});send({error:resp.error});res.end('data: [DONE]\n\n');return}
+if(resp){if(resp.error){log('resp-error',{id:rid,wait_s:+((Date.now()-t0)/1000).toFixed(3),error:resp.error,stream:true},'error');send({error:resp.error});res.end('data: [DONE]\n\n');return}
 /* 兜底:下游只写了 partial(流式预览)没写最终正文时,用 partial 文本当正文,别算成 0/1 token */
 const content=resp.content||((op as any).partial?String((op as any).partial(rid)||''):'')||'';if(content)resp.content=content;
-if(!content&&!resp.tool_calls&&!resp.reasoning_content){const e={message:'empty reply from agent',code:'empty_reply'};log('resp-error',{id:rid,error:e,stream:true});send({error:e});res.end('data: [DONE]\n\n');return}
+if(!content&&!resp.tool_calls&&!resp.reasoning_content){const e={message:'empty reply from agent',code:'empty_reply'};log('resp-error',{id:rid,error:e,stream:true},'error');send({error:e});res.end('data: [DONE]\n\n');return}
 const fr=String(resp.reasoning_content||'');if(fr.length>sentR)send(protocol.chunk(rid,r,{reasoning_content:fr.slice(sentR)}));if(content.length>sent)send(protocol.chunk(rid,r,{content:content.slice(sent)}));
 log('resp',{id:rid,wait_s:+((Date.now()-t0)/1000).toFixed(3),chars:content.length,stream:true});
 if(resp.tool_calls)send(protocol.chunk(rid,r,{tool_calls:(resp.tool_calls as unknown[]).map((tc,i)=>({index:i,...(tc as object)}))}));
@@ -57,19 +57,19 @@ send(protocol.chunk(rid,r,{},resp.tool_calls?'tool_calls':resp.finish==='length'
 if(r.stream_options?.include_usage!==false)send(protocol.usageChunk(rid,r,resp,op.profile));
 res.end('data: [DONE]\n\n');return}
 if(Date.now()-lastBeat>15000){send(protocol.chunk(rid,r,{content:''}));lastBeat=Date.now()} await sleep(50)}
-log('timeout',{id:rid,stream:true});send({error:{message:'agent timeout: no reply within '+TIMEOUT+'s',code:'timeout'}});res.end('data: [DONE]\n\n');return}
+log('timeout',{id:rid,stream:true},'error');send({error:{message:'agent timeout: no reply within '+TIMEOUT+'s',code:'timeout'}});res.end('data: [DONE]\n\n');return}
 while(Date.now()-t0<TIMEOUT*1000){const resp=op.poll(rid);
 if(resp){if(resp.error)return json(res,502,{error:resp.error});
 const c2=resp.content||((op as any).partial?String((op as any).partial(rid)||''):'')||'';if(c2)resp.content=c2;
-if(!c2&&!resp.tool_calls&&!resp.reasoning_content){const e={message:'empty reply from agent',code:'empty_reply'};log('resp-error',{id:rid,error:e});return json(res,502,{error:e})}
+if(!c2&&!resp.tool_calls&&!resp.reasoning_content){const e={message:'empty reply from agent',code:'empty_reply'};log('resp-error',{id:rid,error:e},'error');return json(res,502,{error:e})}
 log('resp',{id:rid,wait_s:+((Date.now()-t0)/1000).toFixed(3),chars:c2.length});
 return json(res,200,protocol.completion(rid,r,resp,op.profile))}
 await sleep(50)}
-log('timeout',{id:rid});json(res,504,{error:{message:'agent timeout: request queued, agent not awake'}})}
+log('timeout',{id:rid},'error');json(res,504,{error:{message:'agent timeout: request queued, agent not awake'}})}
 /* 转发(muse 线):默认原样透传;配置 forward_usage=estimate 时把上游的 usage 换成网关的文本估算 */
 async function relay(req:Req,auth:string,res:http.ServerResponse,upstream:string,sid:string,body:any,rid:string){
 let r:Response;
-try{r=await fetch(upstream+"/v1/chat/completions",{method:"POST",headers:{"Content-Type":"application/json","x-session-id":sid,authorization:auth},body:JSON.stringify(body)});}catch(e){log("upstream-error",{upstream,error:String((e as Error).message||e)});return json(res,502,{error:{message:"upstream unreachable: "+String((e as Error).message||e),type:"upstream_error"}})}
+try{r=await fetch(upstream+"/v1/chat/completions",{method:"POST",headers:{"Content-Type":"application/json","x-session-id":sid,authorization:auth},body:JSON.stringify(body)});}catch(e){log("upstream-error",{upstream,error:String((e as Error).message||e)},'error');return json(res,502,{error:{message:"upstream unreachable: "+String((e as Error).message||e),type:"upstream_error"}})}
 const ct=r.headers.get("content-type")||"application/json";
 const mode=loadConfig().forward_usage||"upstream";
 if(mode!=="estimate"||!r.body){res.writeHead(r.status,{"Content-Type":ct});try{if(r.body)for await(const c of r.body)if(!res.writableEnded)res.write(c)}catch{/* 客户端断开 */}return res.end()}

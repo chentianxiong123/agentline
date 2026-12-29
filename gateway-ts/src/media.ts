@@ -17,7 +17,7 @@ export function extractImages(req:Req,opts:{inline?:boolean}={}):Img[]{
    fs.mkdirSync(IMGDIR,{recursive:true});
    const ext=['jpeg','jpg'].includes(mm[1])?'jpg':mm[1];
    const f=path.join(IMGDIR,crypto.createHash('md5').update(data).digest('hex').slice(0,16)+'.'+ext);
-   if(!fs.existsSync(f)){fs.writeFileSync(f,data);log('image',{file:f,bytes:data.length})}
+   if(!fs.existsSync(f)){fs.writeFileSync(f,data);log('image',{file:f,bytes:data.length},'debug')}
    for(const k of Object.keys(part))delete part[k];
    part.type='text'; part.text='[图片文件:'+f+' 用read工具看这张图]';
   }

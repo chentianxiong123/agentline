@@ -7,4 +7,4 @@ export DEVECO_TRUST=1 DEVECO_DISABLE_DEFAULT_SKILLS=1 DEVECO_DISABLE_MEMORY=1 DE
 : "${DEVECO_SERVER_PASSWORD:?必须设置 DEVECO_SERVER_PASSWORD(网关配置里的 deveco[].token)}"
 export DEVECO_SERVER_USERNAME DEVECO_SERVER_PASSWORD
 cd /root
-setsid nohup deveco serve --port=9403 --hostname=0.0.0.0 >> /tmp/deveco.log 2>&1 < /dev/null &
+setsid nohup deveco serve --port=9403 --hostname=0.0.0.0 --log-level=ERROR >> /tmp/deveco.log 2>&1 < /dev/null &

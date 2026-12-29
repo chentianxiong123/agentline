@@ -38,5 +38,7 @@
     "rounds_out_bonus": 500,
     "jitter": 0.15,
     "jitter_prompt": 0.02
-  }
+  },
+  "log_level": "warn",
+  "log_max_mb": 5
 }
