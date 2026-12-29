@@ -100,15 +100,15 @@ const imgs=extractImages(req);assert.equal(imgs.length,0,'非 inline 不返回 b
 const part=req.messages[0].content[0];assert.match(part.text,/图片文件:.*\.png 用read工具看这张图/);assert.equal(req.images,undefined)});
 
 /* DevEco 换模型名后,不显式指定 model 会 ProviderNoProvidersError(实测 2026-12-27) */
-test('消息体必须显式带 model(providerID+modelID,去掉 agentline/ 前缀)',async()=>{const m=await mockDeveco();
+test('消息体必须显式带 model(providerID+modelID,去掉 freepi/ 前缀)',async()=>{const m=await mockDeveco();
 const op=new DevecoOperator({url:m.url,token:'t',model:'DeepSeek-V4.1-Flash-1214'} as any);
-op.submit({model:'agentline/DeepSeek-V4.1-Flash-1017',messages:[{role:'user',content:'hi'}]} as any,'sid-m');await sleep(120);
+op.submit({model:'freepi/DeepSeek-V4.1-Flash-1017',messages:[{role:'user',content:'hi'}]} as any,'sid-m');await sleep(120);
 const msg=m.calls.find((c:any)=>c.url.endsWith('/message'));assert.ok(msg,'应有 /message');
 assert.deepEqual(msg!.body.model,{providerID:'deveco',modelID:'DeepSeek-V4.1-Flash-1214'},'旧别名 1017 也要落到 1214');
 assert.equal(msg!.body.agent,'agentline');m.close()});
 test('没有配置 model 时按请求名去掉前缀',async()=>{const m=await mockDeveco();
 const op=new DevecoOperator({url:m.url,token:'t'} as any);
-op.submit({model:'agentline/DeepSeek-V4.1-Flash-1214',messages:[{role:'user',content:'hi'}]} as any,'sid-n');await sleep(120);
+op.submit({model:'freepi/DeepSeek-V4.1-Flash-1214',messages:[{role:'user',content:'hi'}]} as any,'sid-n');await sleep(120);
 const msg=m.calls.find((c:any)=>c.url.endsWith('/message'));assert.equal(msg!.body.model.modelID,'DeepSeek-V4.1-Flash-1214');m.close()});
 
 /* 2026-12-28 事故回归:历史里已有旧 tool 结果时,新一回工具结果必须用尾部的,不能被旧结果顶掉 */

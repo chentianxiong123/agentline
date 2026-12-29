@@ -17,7 +17,7 @@ const {createServer}=await import('../src/server.ts');
 const {resetRoutes,route}=await import('../src/operators.ts');
 const gw=createServer();await new Promise<void>(r=>gw.listen(0,'127.0.0.1',r));
 const base='http://127.0.0.1:'+(gw.address() as any).port;
-resetRoutes({rpc:[{models:['freepi','agentline/glm-5.3-flash'],url:SVC,callback:`${base}/tool-call`,platform_tokens:1000,real_usage:true}]});
+resetRoutes({rpc:[{models:['freepi','freepi/glm-5.3-flash'],url:SVC,callback:`${base}/tool-call`,platform_tokens:1000,real_usage:true}]});
 const TOOLS=[{type:'function',function:{name:'bash',description:'client bash',parameters:{type:'object',properties:{command:{type:'string'}}}}}];
 const post=(sid:string,body:any)=>fetch(base+'/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json','x-session-id':sid,authorization:'Bearer 123456'},body:JSON.stringify({model:'freepi',stream:true,tools:TOOLS,...body})});
 async function read(res:Response){let txt='',rea='';const tcs:any[]=[];const dec=new TextDecoder();let buf='';
@@ -48,7 +48,7 @@ assert.match(r.txt,/\|LVL:high/,'CLI 应收到 thinking level')});
 test('同 session 按请求切模型:复用同一 CLI 进程,不新建下游',async()=>{
 const r1=await read(await post('sw1',{messages:[{role:'user',content:'hello'}]}));assert.match(r1.txt,/hello/);
 const st1:any=await (await S('/status')).json();const s1=st1.sessions.find((x:any)=>x.sid==='sw1');assert.ok(s1);
-const r2=await read(await post('sw1',{model:'agentline/glm-5.3-flash',messages:[{role:'user',content:'hello'},{role:'assistant',content:r1.txt},{role:'user',content:'SHOWMODEL'}]}));
+const r2=await read(await post('sw1',{model:'freepi/glm-5.3-flash',messages:[{role:'user',content:'hello'},{role:'assistant',content:r1.txt},{role:'user',content:'SHOWMODEL'}]}));
 assert.equal(r2.txt,'MODEL:glm-5.3-flash');assert.equal(r2.err,undefined);
 const st2:any=await (await S('/status')).json();const s2=st2.sessions.find((x:any)=>x.sid==='sw1');assert.equal(s2.pid,s1.pid,'切模型不能新建下游进程');
 const r3=await read(await post('sw1',{model:'freepi',messages:[{role:'user',content:'hello'},{role:'assistant',content:r1.txt},{role:'user',content:'SHOWMODEL'},{role:'assistant',content:r2.txt},{role:'user',content:'SHOWMODEL'}]}));

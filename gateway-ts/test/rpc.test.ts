@@ -3,7 +3,7 @@ process.env.AGENTLINE_HOME=fs.mkdtempSync(path.join(os.tmpdir(),'al-rpc-'));
 const {RpcOperator}=await import('../src/rpc-operator.ts');
 const {applyRpcRoutes,route}=await import('../src/operators.ts');
 const {loadConfig,CONFIGF}=await import('../src/config.ts');
-const cfg={models:['agentline/freepi-rpc','freepi'],url:'http://svc:9402',callback:'http://gw:8328/tool-call',platform_tokens:1234};
+const cfg={models:['freepi/freepi-rpc','freepi'],url:'http://svc:9402',callback:'http://gw:8328/tool-call',platform_tokens:1234};
 
 /* 假服务:按 SSE 吐事件,记录收到的请求体 */
 function stubService(events:any[]=[],status=200){
@@ -52,16 +52,16 @@ assert.ok(calls.some(c=>c.url==='http://svc:9402/session/s/abort'&&c.method==='P
 assert.ok(calls.some(c=>c.url==='http://svc:9402/session/s'&&c.method==='DELETE'),'close = DELETE 会话');});
 test('profile 来自配置,ownsSession/cb 正常',async()=>{stubService([]);const{op}=mk('sess-A');await wait();
 assert.equal(op.profile.platform_tokens,1234);assert.ok(op.ownsSession('sess-A'));assert.ok(!op.ownsSession('x'));assert.match(op.cb('sess-A'),/\?s=sess-A$/)});
-test('按请求把 model 传给服务:model_map 映射旧名,其余去掉 agentline/ 前缀',async()=>{
+test('按请求把 model 传给服务:model_map 映射旧名,其余去掉 freepi/ 前缀',async()=>{
 const calls=stubService([{type:'done',text:'ok',gen:1}]);
-const op=new RpcOperator({...cfg,models:['agentline/deepseek-v4.1-flash-1214','agentline/glm-5.3-flash'],model_map:{'agentline/deepseek-v4.1-flash-1214':'deepseek-v4.1-flash'}});
-op.submit({model:'agentline/deepseek-v4.1-flash-1214',messages:[{role:'user',content:'a'}]} as any,'m1');await wait(30);
+const op=new RpcOperator({...cfg,models:['freepi/deepseek-v4.1-flash-1214','freepi/glm-5.3-flash'],model_map:{'freepi/deepseek-v4.1-flash-1214':'deepseek-v4.1-flash'}});
+op.submit({model:'freepi/deepseek-v4.1-flash-1214',messages:[{role:'user',content:'a'}]} as any,'m1');await wait(30);
 assert.equal(calls.find(x=>x.url.endsWith('/prompt')).body.model,'deepseek-v4.1-flash');
 calls.length=0;
-op.submit({model:'agentline/glm-5.3-flash',messages:[{role:'user',content:'b'}]} as any,'m2');await wait(30);
+op.submit({model:'freepi/glm-5.3-flash',messages:[{role:'user',content:'b'}]} as any,'m2');await wait(30);
 assert.equal(calls.find(x=>x.url.endsWith('/prompt')).body.model,'glm-5.3-flash')});
 test('配置 rpc 后写取代同名桥路由',()=>{const m=new Map<any,any>();m.set('freepi','BRIDGE');applyRpcRoutes(m,{rpc:[cfg]});
-assert.ok(m.get('freepi') instanceof RpcOperator);assert.ok(m.get('agentline/freepi-rpc') instanceof RpcOperator)});
+assert.ok(m.get('freepi') instanceof RpcOperator);assert.ok(m.get('freepi/freepi-rpc') instanceof RpcOperator)});
 test('配置缺失/坏文件回退空,仓库配置带 url 和 callback',()=>{const d=fs.mkdtempSync(path.join(os.tmpdir(),'al-cfg-'));
 assert.deepEqual(loadConfig(path.join(d,'nope.json')).rpc,[]);
 const c=loadConfig(CONFIGF);for(const r of c.rpc){assert.ok(r.url,'rpc 路由必须有服务 url');assert.ok(r.callback,'rpc 路由必须带 callback')}});

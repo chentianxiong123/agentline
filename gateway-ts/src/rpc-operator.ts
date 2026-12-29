@@ -51,8 +51,8 @@ const prompt=picked?this.promptOf([picked]):this.promptOf([msgs[msgs.length-1]])
 this.curRid.set(sid,rid);if(sessionId)this.curRid.set(sessionId,rid);this.ridSid.set(rid,sid);this.textPartial.delete(rid);this.reasoning.delete(rid);
 const lvl=String((req as any).reasoning_effort||(req as any).reasoning?.effort||(req as any).thinking_level||'');
 const model=this.hostModel(req.model);this.ctx.set(rid,{sid,msgs,prompt,lvl,model,req});this.run(sid,rid);return rid}
-/* 网关模型名 -> 宿主模型 id:默认去掉 agentline/ 前缀,旧名用配置 model_map 映射 */
-hostModel(model?:string){const m=String(model||'');return m?(this.cfg.model_map?.[m]||m.replace(/^agentline\//,'')):''}
+/* 网关模型名 -> 宿主模型 id:默认去掉 freepi/ 前缀,旧名用配置 model_map 映射 */
+hostModel(model?:string){const m=String(model||'');return m?(this.cfg.model_map?.[m]||m.replace(/^freepi\//,'')):''}
 /* SSE 消费:delta/thinking 累 partial,done 落结果 */
 async run(sid:string,rid:string){const fin=()=>this.finalRid(rid);
 const c=this.ctx.get(rid);if(!c){this.done.set(fin(),{content:'',error:{message:'rpc: lost request context',code:'freepi_error'}});return}

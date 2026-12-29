@@ -3,12 +3,12 @@
   "rpc": [
     {
       "models": [
-        "agentline/deepseek-v4.1-flash-1214",
-        "agentline/glm-5.3-flash",
-        "agentline/particle"
+        "freepi/deepseek-v4.1-flash-1214",
+        "freepi/glm-5.3-flash",
+        "freepi/particle"
       ],
       "model_map": {
-        "agentline/deepseek-v4.1-flash-1214": "deepseek-v4.1-flash"
+        "freepi/deepseek-v4.1-flash-1214": "deepseek-v4.1-flash"
       },
       "url": "http://192.168.31.253:9402",
       "callback": "http://192.168.31.213:9400/tool-call",
@@ -19,7 +19,7 @@
   "deveco": [
     {
       "models": [
-        "agentline/DeepSeek-V4.1-Flash-1214"
+        "freepi/DeepSeek-V4.1-Flash-1214"
       ],
       "url": "http://192.168.31.253:9403",
       "callback": "http://192.168.31.213:9400/tool-call",

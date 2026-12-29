@@ -16,7 +16,7 @@
 `gateway-ts/agentline.config.json` 对应路由配置 `"real_usage": true` 即透传：
 
 ```json
-{ "models": ["agentline/deepseek-v4.1-flash-1214"], "url": "http://192.168.31.253:9402", "real_usage": true }
+{ "models": ["freepi/deepseek-v4.1-flash-1214"], "url": "http://192.168.31.253:9402", "real_usage": true }
 ```
 
 映射到 OpenAI 形状（故意偏大，协议不变量 `total=prompt+completion` / reasoning⊆completion / cached≤prompt）：

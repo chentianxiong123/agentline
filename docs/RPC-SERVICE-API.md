@@ -50,7 +50,7 @@ data: {"type":"session.exit","session":"x","reason":"close|cli-exit","seq":47}
 ```
 
 - `usage`：`done` 带 CLI 上报的真实用量（`{input,output,cacheRead,cacheWrite,reasoning,totalTokens}`）；网关按 `real_usage` 决定透传
-- `model`：宿主模型 id（网关按 `model_map`/去掉 `agentline/` 得到）；与会话当前模型不同时，服务在**原 CLI 会话**内
+- `model`：宿主模型 id（网关按 `model_map`/去掉 `freepi/` 得到）；与会话当前模型不同时，服务在**原 CLI 会话**内
   发 `get_available_models` 找 provider + `set_model`，成功后再投递 prompt；未知模型回 400，不新建进程
 - `gen`：网关上次收到的会话代号；和服务 `gen` 不一致（进程被回收重拉）→ 服务改用 `history`
 - `messages` 也可代替 `prompt`（取最后一条 user 内容）
