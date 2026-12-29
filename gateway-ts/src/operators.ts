@@ -39,7 +39,7 @@ this.dprovider=String(o.provider||process.env.AGENTLINE_DEVECO_PROVIDER||'deveco
 cfg:any;cbBase:string;dtoken:string;dauth:string;dagent:string;dprovider:string;dmodel:string;ridModel=new Map<string,string>();
 submit(req:Req,sessionId?:string){const rid=crypto.randomUUID().replace(/-/g,'').slice(0,16);const msgs=req.messages||[];
 /* 线路配置的 model 优先(它才是 deveco 认识的 id);请求名只当别名,如 ...-1017 也能落到 1214 */
-{const want=this.dmodel||String((req as any).model||'').replace(/^freepi\//,'');if(want)this.ridModel.set(rid,want)}
+{const want=this.dmodel||String((req as any).model||'').replace(/^deveco\//,'');if(want)this.ridModel.set(rid,want)}
 if(msgs.length&&msgs[msgs.length-1].role==='tool'){/* 只看尾部连续的新工具结果:全历史里有旧 tool 消息,旧 id 不在 pending 会误入 fallback 把最早一条旧结果当新结果发回(2026-12-28 实测工具结果卡死在旧输出) */const tail:any[]=[];for(let i=msgs.length-1;i>=0&&msgs[i].role==='tool';i--)tail.unshift(msgs[i]);for(const m of tail){const id=(m as any).tool_call_id;const slot=id&&this.pending.get(id);if(slot){slot.resolve(String(m.content||''));this.pending.delete(id)}else{for(const[k,v]of[...this.pending]){if(!v.sid||!sessionId||v.sid===sessionId){v.resolve(String(m.content||''));this.pending.delete(k);break}}}}
 const pr=sessionId?this.pendingRidBySid.get(sessionId):this.pendingRid;if(pr&&!this.aborted.has(pr)){this.alias.set(pr,rid);const sid=this.ridSid.get(pr)||sessionId||'';if(sid){this.ridSid.set(rid,sid);this.activeBySid.set(sid,rid);this.pendingRidBySid.set(sid,rid);if(sessionId)this.pendingRidBySid.set(sessionId,rid)}this.pendingRid=rid}return rid}
 const sid=sessionId?this.sessions.ensure(sessionId):this.sessions.resolve(msgs);const cp=this.sessions.checkpoint(sid,msgs);const picked:any=latestPrompt(msgs,cp.state,cp.tail);const textOf=(m:any)=>Array.isArray(m?.content)?(m.content as any[]).map((x:any)=>String(x?.text||'')).join('\n'):String(m?.content||'');const prompt=picked?textOf(picked):(()=>{const last=msgs[msgs.length-1]?.content;return Array.isArray(last)?last.map((x:any)=>String(x?.text||'')).join('\n'):String(last||'')})();
@@ -89,10 +89,10 @@ export const ROUTES=new Map<string,Operator>();
 export function resetRoutes(cfg:Config=loadConfig()){ROUTES.clear();
 const qop=new QueueOperator();const um=cfg.usage_mode||(process.env.AGENTLINE_USAGE_MODE as any)||'';/* 队列线(接线员)没有 usage 通道 -> 用估算 */
 if(um==='estimate'||um==='fake')(qop.profile as any).mode=um;
-/* 只注册 freepi/<模型> 形态,不再出裸名(2026-12-27 用户要求);转发方保留原名,两边都用带前缀的名字 */
+/* 只注册 muse/<模型> 形态,不再出裸名(2026-12-27 用户要求);转发方保留原名,两边都用带前缀的名字 */
 /* 只有显式配了 AGENTLINE_MODEL 才注册队列线(VM=muse-spark-1.3);未配时不暴露假的 agentline-1 */
-const qm=process.env.AGENTLINE_MODEL;if(qm){const bare=String(qm).replace(/^freepi\//,'');ROUTES.set('freepi/'+bare,qop)}
-if(process.env.AGENTLINE_DEVECO_URL){const op=new DevecoOperator(process.env.AGENTLINE_DEVECO_URL);ROUTES.set(process.env.AGENTLINE_DEVECO_MODEL||'freepi/deveco',op)}
+const qm=process.env.AGENTLINE_MODEL;if(qm){const bare=String(qm).replace(/^freepi\//,'');ROUTES.set('muse/'+bare,qop)}
+if(process.env.AGENTLINE_DEVECO_URL){const op=new DevecoOperator(process.env.AGENTLINE_DEVECO_URL);ROUTES.set(process.env.AGENTLINE_DEVECO_MODEL||'deveco/deveco',op)}
 applyRpcRoutes(ROUTES,cfg);applyDevecoRoutes(ROUTES,cfg);return ROUTES}
 /* 配置里的 rpc 路由注册到 ROUTES;同名后写即覆盖 */
 export function applyRpcRoutes(m:Map<string,Operator>,cfg:Config){for(const r of cfg.rpc){const op=new RpcOperator(r) as Operator;for(const md of r.models)m.set(md,op)}}

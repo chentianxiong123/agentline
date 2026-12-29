@@ -15,5 +15,5 @@
 - 摘要请求拦截在网关 9400 生效：双特征识别回空日志 `compaction-intercept`（永久保留）；会话同步用 checkpoint `{len,prefixHash}`（new/append/changed；changed 不重建下游）
 - 用量：freepi/deveco `real_usage:true` 真实 token；muse 走估算（platform+growth+rounds+抖动），见 docs/USAGE.md
 - 工具回调：freepi/freebuff 由网关 `/agentline-setup` 注入 callback；deveco 随消息 `[agentline-callback]` 标记由插件按 session 记住；不写死地址
-- 在线模型：`freepi/muse-spark-1.3`、`freepi/deepseek-v4.1-flash-1214`（freepi 小写，映射宿主 `deepseek-v4.1-flash`）、`freepi/glm-5.3-flash`、`freepi/particle`（freepi 同 session 可按请求切模型）、`freepi/DeepSeek-V4.1-Flash-1214`（deveco 大写）；按 model 路由，不留别名；不同线之间切换开新 session
+- 在线模型：`muse/muse-spark-1.3`、`freepi/deepseek-v4.1-flash-1214`（freepi 小写，映射宿主 `deepseek-v4.1-flash`）、`freepi/glm-5.3-flash`、`freepi/particle`（freepi 同 session 可按请求切模型）、`deveco/DeepSeek-V4.1-Flash-1214`（deveco 大写）；按 model 路由，不留别名；不同线之间切换开新 session
 - 端口：3000 new-api / **9400 网关** / 9401 muse(VM) / 9402 freepi / 9403 deveco / 9404 freebuff(实验)

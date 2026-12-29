@@ -5,31 +5,31 @@ const up=http.createServer(async(req,res)=>{let b='';for await(const c of req)b+
 seen.push({headers:req.headers,body:JSON.parse(b)});res.setHeader('Content-Type','application/json');
 res.end(JSON.stringify({choices:[{message:{content:'up-ok'}}]}))});
 await new Promise<void>(r=>up.listen(0,'127.0.0.1',r));
-process.env.AGENTLINE_ROUTES=`freepi/muse-spark-1.3=http://127.0.0.1:${(up.address() as any).port},freepi/DeepSeek-V4.1-Flash-1017=http://127.0.0.1:${(up.address() as any).port}`;
+process.env.AGENTLINE_ROUTES=`muse/muse-spark-1.3=http://127.0.0.1:${(up.address() as any).port},deveco/DeepSeek-V4.1-Flash-1017=http://127.0.0.1:${(up.address() as any).port}`;
 const {createServer}=await import('../src/server.ts');(await import('../src/operators.ts')).resetRoutes({rpc:[]});
 const gw=createServer();await new Promise<void>(r=>gw.listen(0,'127.0.0.1',r));
 const base=`http://127.0.0.1:${(gw.address() as any).port}`;
 const post=(body:any,headers:any={})=>fetch(base+'/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(body)});
-test('严酷:缺x-session-id严格400',async()=>{const r=await post({model:'freepi/muse-spark-1.3',messages:[{role:'user',content:'q'}]});
+test('严酷:缺x-session-id严格400',async()=>{const r=await post({model:'muse/muse-spark-1.3',messages:[{role:'user',content:'q'}]});
 assert.equal(r.status,400);assert.equal((await r.json()).error.type,'missing_session_id')});
 test('严酷:上游转发只发增量+透传sid',async()=>{const h={'x-session-id':'sid-up'};
-await post({model:'freepi/muse-spark-1.3',messages:[{role:'user',content:'a'}]},h);
-const r=await post({model:'freepi/muse-spark-1.3',messages:[{role:'user',content:'a'},{role:'assistant',content:'up-ok'},{role:'user',content:'b'}]},h);
+await post({model:'muse/muse-spark-1.3',messages:[{role:'user',content:'a'}]},h);
+const r=await post({model:'muse/muse-spark-1.3',messages:[{role:'user',content:'a'},{role:'assistant',content:'up-ok'},{role:'user',content:'b'}]},h);
 assert.equal(r.status,200);const last=seen[seen.length-1];
 assert.equal(last.headers['x-session-id'],'sid-up');assert.deepEqual(last.body.messages,[{role:'assistant',content:'up-ok'},{role:'user',content:'b'}])});
-test('严酷:deveco线转发带pi system',async()=>{await post({model:'freepi/DeepSeek-V4.1-Flash-1017',messages:[{role:'system',content:'cwd=/x'},{role:'user',content:'q'}]},{'x-session-id':'sid-dv'});
+test('严酷:deveco线转发带pi system',async()=>{await post({model:'deveco/DeepSeek-V4.1-Flash-1017',messages:[{role:'system',content:'cwd=/x'},{role:'user',content:'q'}]},{'x-session-id':'sid-dv'});
 const last=seen[seen.length-1];assert.equal(last.body.messages[0].role,'system');assert.match(last.body.messages[0].content,/cwd/)});
 test('严酷:压缩请求双特征精准阻拦回空不转发',async()=>{const before=seen.length;const msgs=[{role:'system',content:'You are a context summarization assistant. Your task is to read a conversation'},{role:'user',content:'old1'},{role:'user',content:'The messages above are a conversation to summarize. Create a structured summary'}];
-const r=await (await post({model:'freepi/muse-spark-1.3',messages:msgs},{})).json();assert.equal(seen.length,before);assert.equal(r.choices[0].message.content,'');assert.equal(r.choices[0].finish_reason,'stop')});
-test('严酷:只有system特征不阻拦',async()=>{const before=seen.length;await post({model:'freepi/muse-spark-1.3',messages:[{role:'system',content:'You are a context summarization assistant. x'},{role:'user',content:'正常问题'}]},{'x-session-id':'sid-sum2'});assert.equal(seen.length,before+1)});
+const r=await (await post({model:'muse/muse-spark-1.3',messages:msgs},{})).json();assert.equal(seen.length,before);assert.equal(r.choices[0].message.content,'');assert.equal(r.choices[0].finish_reason,'stop')});
+test('严酷:只有system特征不阻拦',async()=>{const before=seen.length;await post({model:'muse/muse-spark-1.3',messages:[{role:'system',content:'You are a context summarization assistant. x'},{role:'user',content:'正常问题'}]},{'x-session-id':'sid-sum2'});assert.equal(seen.length,before+1)});
 test.after(()=>{gw.close();up.close()});
 
 test('转发带判定标记:首轮 miss 打 agentline_fresh,次轮增量不打',async()=>{const h={'x-session-id':'sid-flag'};
-await post({model:'freepi/muse-spark-1.3',messages:[{role:'user',content:'q1'}]},h);
+await post({model:'muse/muse-spark-1.3',messages:[{role:'user',content:'q1'}]},h);
 const first=seen[seen.length-1].body;
 assert.equal(first.agentline_fresh,true,'首轮是新会话,远端要开新会话');
 assert.deepEqual(first.messages,[{role:'user',content:'q1'}]);
-await post({model:'freepi/muse-spark-1.3',messages:[{role:'user',content:'q1'},{role:'assistant',content:'up-ok'},{role:'user',content:'q2'}]},h);
+await post({model:'muse/muse-spark-1.3',messages:[{role:'user',content:'q1'},{role:'assistant',content:'up-ok'},{role:'user',content:'q2'}]},h);
 const second=seen[seen.length-1].body;
 assert.equal(second.agentline_fresh,undefined,'命中就是增量,不能再说新会话');
 assert.deepEqual(second.messages,[{role:'assistant',content:'up-ok'},{role:'user',content:'q2'}],'只发增量(小包)')});
@@ -37,5 +37,5 @@ assert.deepEqual(second.messages,[{role:'assistant',content:'up-ok'},{role:'user
 /* pi 真实摘要请求:user.content 是 [{type:'text',text}] 数组(不是字符串) —— 曾经用 String() 判成 false 导致 400 */
 test('严酷:压缩请求(user content 为数组)也能拦截回空',async()=>{const before=seen.length;
 const msgs=[{role:'system',content:'You are a context summarization assistant. Your task is to read a conversation'},{role:'user',content:[{type:'text',text:'The messages above are a conversation to summarize. Create a structured summary'}]}];
-const r=await (await post({model:'freepi/muse-spark-1.3',messages:msgs},{})).json();
+const r=await (await post({model:'muse/muse-spark-1.3',messages:msgs},{})).json();
 assert.equal(seen.length,before,'不能转发');assert.equal(r.choices[0].message.content,'');assert.equal(r.choices[0].finish_reason,'stop')});

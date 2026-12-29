@@ -24,7 +24,7 @@ test('Queue poll缺文件null坏JSON抛错',()=>{const o=new QueueOperator();ass
 const rid=o.submit({messages:[{role:'user',content:'q'}]});assert.ok(rid);
 fs.writeFileSync(path.join(process.env.AGENTLINE_HOME!,'queue',rid+'.resp.json'),'bad{');
 assert.throws(()=>o.poll(rid))});
-test('队列线只注册 freepi/ 前缀名,不出裸名',async()=>{const {ROUTES}=await import('../src/operators.ts');
+test('队列线只注册 muse/ 前缀名,不出裸名',async()=>{const {ROUTES}=await import('../src/operators.ts');
 process.env.AGENTLINE_MODEL='muse-spark-1.3';resetRoutes({rpc:[]});
-assert.ok(ROUTES.get('freepi/muse-spark-1.3'));assert.equal(ROUTES.get('muse-spark-1.3'),undefined,'裸名不注册');
+assert.ok(ROUTES.get('muse/muse-spark-1.3'));assert.equal(ROUTES.get('muse-spark-1.3'),undefined,'裸名不注册');
 delete process.env.AGENTLINE_MODEL;resetRoutes({rpc:[]})});

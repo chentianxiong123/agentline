@@ -6,7 +6,7 @@ const {createServer}=await import('../src/server.ts');(await import('../src/oper
 const gw=createServer();await new Promise<void>(r=>gw.listen(0,'127.0.0.1',r));
 const base='http://127.0.0.1:'+(gw.address() as any).port;
 const Q=path.join(TMP,'queue');
-const post=(body:any)=>fetch(base+'/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json','x-session-id':'e1'},body:JSON.stringify({model:'freepi/agentline-1',...body})});
+const post=(body:any)=>fetch(base+'/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json','x-session-id':'e1'},body:JSON.stringify({model:'muse/agentline-1',...body})});
 /* 等队列出现请求,按 rid 写 partial/resp */
 async function drive(partial:string,resp:{content:string}){const t=Date.now();let f='';
  while(Date.now()-t<3000){const fs2=fs.existsSync(Q)?fs.readdirSync(Q).filter(n=>n.endsWith('.req.json')&&!fs.existsSync(path.join(Q,n.replace('.req.json','.resp.json')))):[];if(fs2.length){f=fs2[fs2.length-1].split('.')[0];break}await new Promise(r=>setTimeout(r,20))}

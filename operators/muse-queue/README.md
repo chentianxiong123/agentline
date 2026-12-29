@@ -7,7 +7,7 @@ muse 线的**插件服务进程**：VM 上的 agentline 网关（端口 **9401**
 - 术语见 [docs/TERMS.md](../../docs/TERMS.md)：网关进程（meilan:9400，增量剥离+会话黏性+路由）/
   插件服务进程（muse:9401、freepi:9402、deveco:9403、freebuff:9404）
 - 实现：`gateway-ts/src/transport.ts` + `wait-req.ts` + `agent-answer.ts`
-- 模型：`freepi/muse-spark-1.3`
+- 模型：`muse/muse-spark-1.3`
 - **长会话降智**（短会话正常，几百轮后必然敷衍，已知手段全无效，唯一解=交接会话）：见
   [docs/MUSE-LONG-SESSION.md](../../docs/MUSE-LONG-SESSION.md)
 
