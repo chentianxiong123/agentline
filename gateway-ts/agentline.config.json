@@ -5,12 +5,7 @@
       "models": [
         "freepi/particle",
         "freepi/deepseek-v4.1-flash",
-        "freepi/glm-5.3-flash",
-        "freepi/gpt-oss-20b",
-        "freepi/hy4-flash",
-        "freepi/ling-3.1-flash",
-        "freepi/qwen3.7-flash",
-        "freepi/solar-mini-4"
+        "freepi/glm-5.3-flash"
       ],
       "url": "http://192.168.31.253:9402",
       "callback": "http://192.168.31.213:9400/tool-call",
