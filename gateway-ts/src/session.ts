@@ -13,7 +13,7 @@ export const chainOf=(msgs:Msg[])=>bodyOf(msgs).map(msgHash);
 export const isPrefix=(a:string[],b:string[])=>a.length>0&&a.length<=b.length&&a.every((h,i)=>b[i]===h);
 export const hasCompactionMark=(msgs:Msg[])=>msgs.some(m=>textOfContent(m.content).includes(COMPACT_MARK));
 // 会话绑定只认 x-session-id:仅 pi 的 sessionAffinityFormat=openrouter 会发这个头
-// (openai 格式发 session_id/x-session-affinity,auto 对自建 baseURL 不发,均不适配,历史见 docs/history/DUAL-GATEWAY.md)。
+// (openai 格式发 session_id/x-session-affinity,auto 对自建 baseURL 不发,均不适配)。
 // 返回 undefined=没带头(调用方走指纹回退并告警);带了但非法直接抛错,不静默吞。
 export function sessionIdFromHeaders(headers:Record<string,string|string[]|undefined>):string|undefined{
   const raw=headers['x-session-id']; if(raw===undefined)return undefined;
