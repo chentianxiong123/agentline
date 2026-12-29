@@ -40,8 +40,19 @@ function emit(obj) {
 const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
 const json = (res, code, o) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
 
-function spawnCli(s) {
-  const p = spawn(CLI, CLI_ARGS, { cwd: CWD, stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, FREEPI_RPC: '1', FREEPI_NO_LOOP_GUARD: '1', ...((CFG.env && typeof CFG.env === 'object') ? CFG.env : {}), ...(TOKEN ? { AGENTLINE_TOKEN: TOKEN } : {}) } });
+function cliArgsFor(model) {
+  const want = model || DEFAULT_MODEL;
+  if (Array.isArray(CFG.cli_args)) {
+    const a = [...CFG.cli_args];
+    const i = a.indexOf('--model');
+    if (i >= 0 && i + 1 < a.length) a[i + 1] = want;
+    else a.push('--model', want);
+    return a;
+  }
+  return ['--model', want];
+}
+function spawnCli(s, initialModel) {
+  const p = spawn(CLI, cliArgsFor(initialModel), { cwd: CWD, stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, FREEPI_RPC: '1', FREEPI_NO_LOOP_GUARD: '1', ...((CFG.env && typeof CFG.env === 'object') ? CFG.env : {}), ...(TOKEN ? { AGENTLINE_TOKEN: TOKEN } : {}) } });
   p.stderr.on('data', d => log('cli-stderr', s.sid, String(d).slice(0, 160)));
   p.stdout.on('data', d => {
     s.buf += d; let i;
@@ -55,7 +66,7 @@ function spawnCli(s) {
     log('cli-exit', s.sid); emit({ type: 'session.exit', session: s.sid, reason: 'cli-exit' }); if (s.req) finish(s, { error: 'cli exited' }); sessions.delete(s.sid); });
   return p;
 }
-function ensure(sid) {
+function ensure(sid, initialModel) {
   const cur = sessions.get(sid);
   if (cur && cur.proc.exitCode === null) return cur;
   const live = [...sessions.values()].filter(x => x.proc.exitCode === null);
@@ -65,9 +76,9 @@ function ensure(sid) {
     log('evict', victim.sid); close(victim.sid);
   }
   const prev = sessions.get(sid);
-  const s = { sid, proc: null, buf: '', toolsKey: '', systemKey: '', thinking: '', model: DEFAULT_MODEL, busy: false, timer: null, lastUsed: Date.now(), req: null, /* gen 跨进程也必须单调递增(重启后不能回到 1),否则网关会误判"还是同一进程"而不发 history */
+  const s = { sid, proc: null, buf: '', toolsKey: '', systemKey: '', thinking: '', model: initialModel || DEFAULT_MODEL, busy: false, timer: null, lastUsed: Date.now(), req: null, /* gen 跨进程也必须单调递增(重启后不能回到 1),否则网关会误判"还是同一进程"而不发 history */
     gen: (prev?.gen ?? (Date.now() * 1000)) + 1, pending: new Map(), seq: 0 };
-  s.proc = spawnCli(s); sessions.set(sid, s);
+  s.proc = spawnCli(s, initialModel); sessions.set(sid, s);
   log('spawn', sid, 'sessions=' + (live.length + 1) + '/' + MAX);
   emit({ type: 'session.spawn', session: sid, gen: s.gen, pid: s.proc.pid });
   return s;
@@ -152,7 +163,7 @@ async function handle(req, res) {
   if (p === '/session' && req.method === 'GET') return json(res, 200, { slots: MAX, sessions: listSessions() });
   if (p === '/session' && req.method === 'POST') {
     const sid = String(b.session || 's' + Date.now().toString(36));
-    const s = ensure(sid);
+    const s = ensure(sid, b.model ? String(b.model).trim() : '');
     if (!s) return json(res, 429, { error: 'all ' + MAX + ' CLI slots busy' });
     return json(res, 200, { session: sid, gen: s.gen, pid: s.proc.pid });
   }
@@ -162,7 +173,6 @@ async function handle(req, res) {
     if (req.method === 'POST' && sub === 'prompt') {
       /* prompt 自动建会话(和 /prompt 一致);其余子资源要求会话已存在 */
       b.session = sid;
-      if (!sessions.has(sid) && !ensure(sid)) return json(res, 429, { error: 'all ' + MAX + ' CLI slots busy' });
       return promptRoute(req, res, b);
     }
     const s = sessions.get(sid);
@@ -205,21 +215,22 @@ async function switchModel(s, want) {
   if (!modelId || modelId === s.model) return;
   let provider = PROVIDER;
   try {
-    const data = await rpc(s, { type: 'get_available_models' }, 5000);
+    const data = await rpc(s, { type: 'get_available_models' }, 15000);
     const models = Array.isArray(data?.models) ? data.models : [];
     const found = models.find(m => m && m.id === modelId);
     if (found?.provider) provider = String(found.provider);
   } catch {}
-  await rpc(s, { type: 'set_model', provider, modelId }, 15000);
+  await rpc(s, { type: 'set_model', provider, modelId }, 45000);
   s.model = modelId;
   log('model', s.sid, s.model, provider);
 }
 async function promptRoute(req, res, b) {
   const sid = String(b.session || 'default');
-  const s = ensure(sid);
+  const wantModel = b.model ? String(b.model).trim() : '';
+  const s = ensure(sid, wantModel);
   if (!s) return json(res, 429, { error: 'all ' + MAX + ' CLI slots busy, retry later' });
   if (s.busy) return json(res, 429, { error: 'session busy: ' + sid });
-  if (b.model) { try { await switchModel(s, b.model) } catch (e) { return json(res, 400, { error: String(e.message || e) }) } }
+  if (wantModel && wantModel !== s.model) { try { await switchModel(s, wantModel) } catch (e) { return json(res, 400, { error: String(e.message || e) }) } }
 
   const stream = b.stream !== false;
   const r = { done: false, send: () => {}, end: () => {} };

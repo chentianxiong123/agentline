@@ -17,7 +17,7 @@ const {createServer}=await import('../src/server.ts');
 const {resetRoutes,route}=await import('../src/operators.ts');
 const gw=createServer();await new Promise<void>(r=>gw.listen(0,'127.0.0.1',r));
 const base='http://127.0.0.1:'+(gw.address() as any).port;
-resetRoutes({rpc:[{models:['freepi','freepi/glm-5.3-flash'],url:SVC,callback:`${base}/tool-call`,platform_tokens:1000,real_usage:true}]});
+resetRoutes({rpc:[{models:['freepi','freepi/glm-5.3-flash','freepi/particle'],url:SVC,callback:`${base}/tool-call`,platform_tokens:1000,real_usage:true}]});
 const TOOLS=[{type:'function',function:{name:'bash',description:'client bash',parameters:{type:'object',properties:{command:{type:'string'}}}}}];
 const post=(sid:string,body:any)=>fetch(base+'/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json','x-session-id':sid,authorization:'Bearer 123456'},body:JSON.stringify({model:'freepi',stream:true,tools:TOOLS,...body})});
 async function read(res:Response){let txt='',rea='';const tcs:any[]=[];const dec=new TextDecoder();let buf='';
@@ -45,6 +45,9 @@ test('服务 stream:false 回 JSON',async()=>{const r=await fetch(SVC+'/prompt',
 const j:any=await r.json();assert.equal(r.status,200);assert.match(j.text,/json please/);assert.equal(typeof j.gen,'number')});
 test('thinking 透传到 CLI(set_thinking_level)',async()=>{const r=await read(await post('s8',{messages:[{role:'user',content:'hi'}],reasoning_effort:'high'}));
 assert.match(r.txt,/\|LVL:high/,'CLI 应收到 thinking level')});
+test('新会话首个请求带 model:直接按 --model 启动,不走 set_model',async()=>{
+const r=await read(await post('mstart1',{model:'freepi/particle',messages:[{role:'user',content:'SHOWMODEL'}]}));
+assert.equal(r.txt,'MODEL:particle');assert.equal(r.err,undefined)});
 test('同 session 按请求切模型:复用同一 CLI 进程,不新建下游',async()=>{
 const r1=await read(await post('sw1',{messages:[{role:'user',content:'hello'}]}));assert.match(r1.txt,/hello/);
 const st1:any=await (await S('/status')).json();const s1=st1.sessions.find((x:any)=>x.sid==='sw1');assert.ok(s1);
