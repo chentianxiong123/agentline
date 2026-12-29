@@ -3,9 +3,14 @@
 | 线 | 网关模型名 | 宿主模型 | 说明 |
 |---|---|---|---|
 | muse | `muse/muse-spark-1.3` | 接线员 | 转发 VM:9401 |
-| freepi | `freepi/deepseek-v4.1-flash-1214`（小写） | `deepseek-v4.1-flash` | 兼容旧名，`model_map` 映射；同 session 可按请求切模型 |
-| freepi | `freepi/glm-5.3-flash` | `glm-5.3-flash` | 同名直通（去 `freepi/` 前缀） |
-| freepi | `freepi/particle` | `particle` | 同名直通 |
+| freepi | `freepi/particle` | `particle` | 免费无限；同 session 可按请求切模型 |
+| freepi | `freepi/deepseek-v4.1-flash` | `deepseek-v4.1-flash` | 免费无限（上游偶发 502 无路由） |
+| freepi | `freepi/glm-5.3-flash` | `glm-5.3-flash` | 免费无限 |
+| freepi | `freepi/gpt-oss-20b` | `gpt-oss-20b` | 免费 |
+| freepi | `freepi/hy4-flash` | `hy4-flash` | 免费 |
+| freepi | `freepi/ling-3.1-flash` | `ling-3.1-flash` | 免费 |
+| freepi | `freepi/qwen3.7-flash` | `qwen3.7-flash` | 免费 |
+| freepi | `freepi/solar-mini-4` | `solar-mini-4` | 免费 |
 | deveco | `deveco/DeepSeek-V4.1-Flash-1214`（大写） | `provider: deveco`, `model: DeepSeek-V4.1-Flash-1214` | 消息体必须显式带 model |
 | freebuff | 待定 | fork 默认模型 | 9404 已部署，待登录后定名再登记 |
 

@@ -3,13 +3,15 @@
   "rpc": [
     {
       "models": [
-        "freepi/deepseek-v4.1-flash-1214",
+        "freepi/particle",
+        "freepi/deepseek-v4.1-flash",
         "freepi/glm-5.3-flash",
-        "freepi/particle"
+        "freepi/gpt-oss-20b",
+        "freepi/hy4-flash",
+        "freepi/ling-3.1-flash",
+        "freepi/qwen3.7-flash",
+        "freepi/solar-mini-4"
       ],
-      "model_map": {
-        "freepi/deepseek-v4.1-flash-1214": "deepseek-v4.1-flash"
-      },
       "url": "http://192.168.31.253:9402",
       "callback": "http://192.168.31.213:9400/tool-call",
       "platform_tokens": 12000,
