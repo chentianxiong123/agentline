@@ -25,11 +25,21 @@ export class BridgeOperator implements Operator{guard=false;
 profile={platform_tokens:12000,growth:true};
 url:string;cbBase:string;tok:string;
 done=new Map<string,Resp>();sessions=new SessionStore('freepi');batch:unknown[]=[];waiters:Slot[]=[];pending=new Map<string,Slot>();alias=new Map<string,string>();pendingRid='';pendingRidBySid=new Map<string,string>();batchT=0;expected=0;reasoning=new Map<string,string>();textPartial=new Map<string,string>();ridSid=new Map<string,string>();
-constructor(c:string|{url:string;callback?:string;platform_tokens?:number;real_usage?:boolean;usage_mode?:'fake'|'estimate'}){
+cfgModelMap:Record<string,string>={};
+constructor(c:string|{url:string;callback?:string;platform_tokens?:number;real_usage?:boolean;usage_mode?:'fake'|'estimate';model_map?:Record<string,string>}){
   const o=typeof c==='string'?{url:c}:c;
+  this.cfgModelMap=(o as any).model_map||{};
   this.url=o.url.replace(/\/$/,'');this.cbBase=String(o.callback||process.env.AGENTLINE_CALLBACK_URL||'').replace(/\/$/,'');this.tok=process.env.AGENTLINE_TOKEN||'';
   this.profile={platform_tokens:(o as any).platform_tokens??12000,growth:true,mode:(o as any).real_usage?'real':((o as any).usage_mode||'fake')};}
-cb(sid:string){return this.cbBase?this.cbBase+'/tool-call?s='+encodeURIComponent(sid):''}
+svcKnown=new Map<string,string>();
+cb(sid:string){if(!this.cbBase)return '';const base=this.cbBase.replace(/\/tool-call$/,'');return base+'/tool-call?s='+encodeURIComponent(sid)}
+/* 网关模型名 -> 宿主模型 id:默认去掉 freepi/ 前缀,旧名用配置 model_map 映射 */
+hostModel(model?:string){const m=String(model||'');return m?(this.cfgModelMap[m]||m.replace(/^freepi\//,'')):''}
+historyOf(msgs:any[]){const MAXH=200000;const parts=(c:unknown)=>Array.isArray(c)?(c as any[]).map(x=>String(x?.text||'')).join('\n'):String(c||'');
+const s=msgs.filter(m=>m.role!=='system').map(m=>{if(m.role==='tool'){const t=parts(m.content);return t?'[tool result]\n'+t:''}
+const t=parts(m.content);const tcs=((m as any).tool_calls||[]).map((tc:any)=>`[tool call ${tc?.function?.name}] ${tc?.function?.arguments}`);
+return [t?`[${m.role}]\n`+t:'',...tcs].filter(Boolean).join('\n')}).filter(Boolean).join('\n\n');
+return s.length>MAXH?'…(更早的历史已省略)…\n'+s.slice(-MAXH):s}
 partial(rid:string){return this.textPartial.get(rid)||''}
 partialReasoning(rid:string){return this.reasoning.get(rid)||''}
 pushText(delta:string){if(this.pendingRid&&delta)this.textPartial.set(this.pendingRid,(this.textPartial.get(this.pendingRid)||'')+delta)}
@@ -55,13 +65,23 @@ const prompt=picked?txtOf(picked):txtOf(msgs[msgs.length-1]);
 this.pendingRid=rid;this.pendingRidBySid.set(sessionId||sid,rid);this.pendingRidBySid.set(sid,rid);this.ridSid.set(rid,sid);
 this.textPartial.delete(rid);this.reasoning.delete(rid);
 const cb=this.cb(sid);
-longFetch(this.url+'/prompt',{'Content-Type':'application/json',...(cb?{'x-agentline-callback':cb}:{})},JSON.stringify({prompt,tools:req.tools||[],sessionId:sid}))
+const lvl=String((req as any).reasoning_effort||(req as any).reasoning?.effort||(req as any).thinking_level||'');
+const model=this.hostModel(req.model);
+const needHistory=!this.svcKnown.has(sid);
+const body:any={session:sid,prompt,tools:req.tools||[],...(model?{model}:{}),...(lvl?{thinking:lvl}:{})};
+if(needHistory)body.history=this.historyOf(msgs);
+longFetch(this.url+'/prompt',{'Content-Type':'application/json',...(cb?{'x-agentline-callback':cb}:{})},JSON.stringify(body))
 .then(async r=>{if(!r.ok)throw new Error('bridge_http_'+r.status+': '+(await r.text()));return r.json()})
-.then((j:any)=>{const resp:Resp={content:String(j.text||'')};
+.then((j:any)=>{const fin=this.alias.get(rid)||rid;
+  if(j.session)this.svcKnown.set(sid,String(j.session));
+  if(j.new&&needHistory){/* 插件新建了 CLI 会话:下一轮再带 history */this.svcKnown.delete(sid)}
+  if(j.error){this.done.set(fin,{content:'',error:{message:String(j.error),code:'freepi_error'}});return}
+  const resp:Resp={content:String(j.text||'')};
   if(j.thinking)resp.reasoning_content=String(j.thinking);
   if(!resp.content&&!resp.reasoning_content)resp.error={message:'empty reply from bridge agent',code:'empty_reply'};
   const u=j.usage?mapUsage(j.usage):undefined;if(u)resp.usage=u;
-  this.done.set(this.alias.get(rid)||rid,resp)})
+  if(j.finish)resp.finish=String(j.finish);
+  this.done.set(fin,resp)})
 .catch(e=>{this.done.set(this.alias.get(rid)||rid,{content:'',error:{message:String((e as Error).message||e),code:'bridge_error'}})});
 return rid}
 poll(rid:string){if(this.batch.length&&(this.expected>0&&this.batch.length>=this.expected||true)){const b=this.batch.splice(0);this.expected=0;return{content:'',tool_calls:b}}

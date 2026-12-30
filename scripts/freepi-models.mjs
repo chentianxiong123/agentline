@@ -8,7 +8,7 @@
  *   node scripts/freepi-models.mjs --deploy   同步 meilan 网关配置 + new-api 渠道 24 并重启
  *
  * 凭证来源(依次): FREEPI_JWT 环境变量 → ~/.free-pi/agent/credentials.json → ssh 华为机读取。
- * 只上 free_unlimited(免费无限),其余 free/premium 不暴露;模型名一律 freepi/<裸名>。
+ * free_unlimited(免费无限)+ free(每日免费额度) 都上;premium_only 不暴露;模型名一律 freepi/<裸名>。
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -47,14 +47,21 @@ async function fetchModels(jwt) {
   });
   if (!res.ok) throw new Error('client-version HTTP ' + res.status);
   const d = await res.json();
-  return (d.models || []).filter(m => m && !m.unavailable && m.access === 'free_unlimited');
+  /* free_unlimited(无限) + free(每日额度) 都挂;premium_only 不挂 */
+  return (d.models || []).filter(m => m && !m.unavailable && (m.access === 'free_unlimited' || m.access === 'free'));
 }
 
+/* freepi 线在配置里可能是 bridge[](TUI 桥) 或 rpc[](已退役),取实际存在的那个 */
+function freepiRoute(cfg) {
+  const r = (cfg.bridge && cfg.bridge[0]) ? cfg.bridge[0] : (cfg.rpc && cfg.rpc[0]) ? cfg.rpc[0] : null;
+  if (!r) throw new Error('config has no bridge[0] or rpc[0]');
+  return r;
+}
 function writeLocalConfig(names) {
   const cfg = JSON.parse(fs.readFileSync(CFGF, 'utf8'));
-  if (!Array.isArray(cfg.rpc) || !cfg.rpc[0]) throw new Error('config has no rpc[0]');
-  cfg.rpc[0].models = names;
-  delete cfg.rpc[0].model_map;
+  const r = freepiRoute(cfg);
+  r.models = names;
+  delete r.model_map;
   fs.writeFileSync(CFGF, JSON.stringify(cfg, null, 2) + '\n');
   console.log('written', CFGF);
 }
@@ -64,10 +71,12 @@ function deployMeilan(names) {
 import json, sqlite3
 p = '/opt/agentline-gateway/agentline.config.json'
 d = json.load(open(p))
-d['rpc'][0]['models'] = ${JSON.stringify(names)}
-d['rpc'][0].pop('model_map', None)
+route = (d.get('bridge') or [None])[0] or (d.get('rpc') or [None])[0]
+if not route: raise SystemExit('no bridge[0]/rpc[0]')
+route['models'] = ${JSON.stringify(names)}
+route.pop('model_map', None)
 json.dump(d, open(p, 'w'), ensure_ascii=False, indent=2)
-all_models = list(d['rpc'][0]['models'])
+all_models = list(route['models'])
 for r in d.get('deveco', []):
     for m in r.get('models', []):
         if m not in all_models: all_models.append(m)
@@ -101,7 +110,7 @@ const names = models.map(m => 'freepi/' + m.id);
 if (jsonOut) {
   console.log(JSON.stringify({ base: BASE, models: names, raw: models.map(m => ({ id: m.id, name: m.name, access: m.access })) }, null, 2));
 } else {
-  console.log('最新免费无限模型 (' + names.length + '):');
+  console.log('最新免费模型 (' + names.length + '):');
   for (const m of models) console.log('  freepi/' + m.id + '   ' + (m.name || ''));
 }
 if (apply) writeLocalConfig(names);
