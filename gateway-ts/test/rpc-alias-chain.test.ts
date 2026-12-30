@@ -40,13 +40,19 @@ test('多轮工具后最终答案能被最新 rid poll 到',async()=>{
   curRes.end(); srv.closeAllConnections?.(); gw.closeAllConnections?.(); srv.close(); gw.close();
 });
 
-test('孤儿工具结果(无 pending)直接报错,不静默挂着',async()=>{
-  const srv=http.createServer((req,res)=>{res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify({sessions:[],resumable:[]}))}).listen(0);
+test('孤儿工具结果(重试/重启后)不报错,按续聊处理',async()=>{
+  let lastPrompt='';
+  const srv=http.createServer(async(req,res)=>{let b='';for await(const c of req)b+=c;
+    if(String(req.url).endsWith('/prompt')){lastPrompt=JSON.parse(b||'{}').prompt||'';res.writeHead(200,{'Content-Type':'text/event-stream'});res.write('data: '+JSON.stringify({type:'done',text:'接着做',gen:1,finish:'stop'})+'\n\n');res.end()}
+    else {res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify({sessions:[],resumable:[]}))}
+  }).listen(0);
   const port=(srv.address() as any).port;
-  const op=new RpcOperator({models:['freepi/y'],url:`http://127.0.0.1:${port}`,callback:'',platform_tokens:1000,real_usage:true});
-  const rid=op.submit({model:'freepi/y',messages:[{role:'user',content:'hi'},{role:'assistant',content:'',tool_calls:[{id:'c1',type:'function',function:{name:'bash',arguments:'{}'}}]},{role:'tool',tool_call_id:'c1',content:'ok'}],stream:true} as any,'S2');
+  const op=new RpcOperator({models:['freepi/x'],url:`http://127.0.0.1:${port}`,callback:'',platform_tokens:1000,real_usage:true});
+  const rid=op.submit({model:'freepi/x',messages:[{role:'user',content:'hi'},{role:'assistant',content:'',tool_calls:[{id:'c1',type:'function',function:{name:'bash',arguments:'{}'}}]},{role:'tool',tool_call_id:'c1',content:'ok'}],stream:true} as any,'S3');
+  await sleep(200);
   const r=op.poll(rid);
-  assert.ok(r?.error,'必须立刻返回错误而不是 null');
-  assert.match(String(r!.error!.message),/orphaned tool result/);
+  assert.ok(r&&!r.error,'孤儿工具结果不该直接报错');
+  assert.equal(r!.content,'接着做');
+  assert.equal(lastPrompt,'继续','应把续聊 prompt 发给服务');
   srv.closeAllConnections?.();srv.close();
 });

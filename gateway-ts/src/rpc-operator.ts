@@ -38,18 +38,18 @@ return [t?`[${m.role}]\n`+t:'',...tcs].filter(Boolean).join('\n')}).filter(Boole
 return s.length>MAXH?'…(更早的历史已省略)…\n'+s.slice(-MAXH):s}
 systemOf(msgs:any[]){return msgs.filter(m=>m.role==='system').map(m=>this.promptOf([m])).filter(Boolean).join('\n\n')}
 /* ---------- 提交 ---------- */
-submit(req:Req,sessionId?:string){const rid=crypto.randomUUID().replace(/-/g,'').slice(0,16);const msgs=req.messages||[];
+submit(req:Req,sessionId?:string){const rid=crypto.randomUUID().replace(/-/g,'').slice(0,16);const msgs=req.messages||[];let orphan=false;
 /* 工具结果回程:不新开 prompt,resolve 插件里等待的代理工具,模型在服务侧同一轮继续 */
 if(msgs.length&&msgs[msgs.length-1].role==='tool'){/* 只看尾部连续的新工具结果(全历史旧 tool 消息会误触发 fallback,把旧结果当新结果) */const tail:any[]=[];for(let i=msgs.length-1;i>=0&&msgs[i].role==='tool';i--)tail.unshift(msgs[i]);let resolved=0;for(const m of tail){const id=(m as any).tool_call_id;const slot=id&&this.pending.get(id);
 if(slot){slot.resolve(String(m.content||''));this.pending.delete(id);this.pendingSid.delete(id);resolved++}
 else for(const [k,v] of this.pending){if(!sessionId||!this.pendingSid.get(k)||this.pendingSid.get(k)===sessionId){v.resolve(String(m.content||''));this.pending.delete(k);this.pendingSid.delete(k);resolved++;break}}}
-const pr=sessionId?this.curRid.get(sessionId):[...this.curRid.values()][0];if(pr)this.alias.set(pr,rid);this.curRid.set(sessionId||pr||rid,rid);const rsid=sessionId||pr||'';if(rsid)this.ridSid.set(rid,rsid);
-/* 没有对应的 pending 工具调用 = 孤儿工具结果(网关重启/工具调用丢了):直接报错,别静默挂着 */
-if(!resolved)this.done.set(rid,{content:'',error:{message:'orphaned tool result: no pending tool call (gateway restarted mid-turn?)',code:'orphan_tool_result'}});return rid}
+if(resolved){const pr=sessionId?this.curRid.get(sessionId):[...this.curRid.values()][0];if(pr)this.alias.set(pr,rid);this.curRid.set(sessionId||pr||rid,rid);const rsid=sessionId||pr||'';if(rsid)this.ridSid.set(rid,rsid);return rid}
+/* 孤儿工具结果(没有 pending 可交:上一轮出错后客户端重试,或网关重启):不报错,按普通续聊让模型基于已有会话继续 */
+orphan=true}
 const sid=sessionId?this.sessions.ensure(sessionId):this.sessions.resolve(msgs);
 const cp=this.sessions.checkpoint(sid,msgs);
 const picked=latestPrompt(msgs,cp.state,cp.tail);
-const prompt=picked?this.promptOf([picked]):this.promptOf([msgs[msgs.length-1]]);
+const prompt=orphan?'继续':(picked?this.promptOf([picked]):this.promptOf([msgs[msgs.length-1]]));
 this.curRid.set(sid,rid);if(sessionId)this.curRid.set(sessionId,rid);this.ridSid.set(rid,sid);this.textPartial.delete(rid);this.reasoning.delete(rid);
 const lvl=String((req as any).reasoning_effort||(req as any).reasoning?.effort||(req as any).thinking_level||'');
 const model=this.hostModel(req.model);this.ctx.set(rid,{sid,msgs,prompt,lvl,model,req});this.run(sid,rid);return rid}
