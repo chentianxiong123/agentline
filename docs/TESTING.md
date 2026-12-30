@@ -5,7 +5,7 @@ cd gateway-ts && node --test --test-concurrency=1 test/*.test.ts
 # 需要可写的 HOME 时：AGENTLINE_HOME=/tmp/alhome ...
 ```
 
-**34 个测试文件 / 282 例**，全部本地进程内跑完；不需要真 free-pi、deveco、模型额度。
+**34 个测试文件 / 290 例**，全部本地进程内跑完；不需要真 free-pi、deveco、模型额度。
 
 ## 分层
 

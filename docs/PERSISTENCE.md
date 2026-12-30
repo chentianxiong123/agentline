@@ -3,6 +3,7 @@
 ## VM（home=/home/hatch，home 持久、系统盘随换机清）
 - 代码/服务：`/home/hatch/workspace/agentline`（源码 + queue + 日志）
 - 队列 `queue/`（请求/回复/claim/会话子目录）、`agentline-9401.jsonl`、`gateway.log`
+- `muse.growth.json` / `muse.growth-estimate.json`（用量计数）、`muse.tools.json`（工具清单差异）
 - supervisor 30s 巡检；recover.sh 一键恢复；watchdog 哨兵
 
 ## meilan 网关进程

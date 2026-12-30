@@ -12,3 +12,4 @@
 - 代码先改测绿（gateway-ts 下 `node --test --test-concurrency=1 test/*.test.ts`）再部署，部署后 curl 各 /healthz 验证
 - 日志按端口分文件 `agentline-<port>.jsonl`（5MB 轮转）；状态 `node gateway-ts/src/status.ts`
 - 慢先查接线员/对应插件服务是否在岗，不要闷头重试
+- 网关账本命名统一 `<line>.<kind>.json`（目录 `AGENTLINE_DATA_DIR`），见 docs/PERSISTENCE.md；新增线路按线名建文件，不要造新后缀
