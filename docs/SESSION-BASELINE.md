@@ -1,6 +1,6 @@
 # 会话基准（Session Baseline）
 
-> 状态：**已落地**（2026-12-29）——代码已按本文迁移，测试 282 全绿；部署重启见各机安排。  
+> 状态：**已落地**（2026-12-29）——代码已按本文迁移，测试 290 全绿；部署重启见各机安排。  
 > 本文是 AgentLine 会话同步的唯一口径；旧哈希链/compact-miss 方案作废。
 
 ## 0. 先分清三个“压缩”（不能混）
@@ -116,9 +116,9 @@ AgentLine 是**有会话黏性的远端 agent 接线层**，不是无状态通�
 
 ## 7. 实现状态（2026-12-29 已迁移）
 - `gateway-ts/src/session.ts`：`SessionStore.checkpoint()` + `latestPrompt` / `isSyntheticUser` / `hashMsgs`；移除 chain[]/compact/miss/onCompact
-- `rpc-operator.ts`：checkpoint + 最新真实 user prompt；网关重启热会话不重发 history；`ledger` 后缀可配
+- `rpc-operator.ts`：checkpoint + 最新真实 user prompt；网关重启热会话不重发 history；线路名取 `ledger`（可选覆盖）或模型前缀，落盘 `<line>.sessions.json`
 - `operators.ts`（Deveco）：checkpoint + 最新 user prompt；新会话 history 排除最新 user 防重复；system 小哈希保留
 - `server.ts`：muse/upstream 走 checkpoint（new→全量+FRESH；append→tail；changed→最新输入）；`agentline_compact` 移除；不再重置 growth
 - `wait-req.ts`：FRESH 仅 new；移除 COMPACT；`OPERATOR_PROMPT.md` 同步
 - `usage.ts`：移除 `resetGrowth/compact_reset_keep` 路径（growth 仍按 cap 回落）
-- 测试：session/upstream 等按新语义更新；删除 `compact-fallback`；282/282 通过
+- 测试：session/upstream 等按新语义更新；删除 `compact-fallback`；290/290 通过
