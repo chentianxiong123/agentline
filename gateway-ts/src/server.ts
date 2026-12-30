@@ -40,7 +40,7 @@ mother.ensure(sid);const cp=localSessions.checkpoint(sid,ms);
 const f=cp.state==='changed'?(()=>{const p=latestPrompt(ms,cp.state,cp.tail);return p?[p]:[]})():cp.tail;
 const rid0=crypto.randomUUID().replace(/-/g,'').slice(0,16);
 return relay(r,req.headers.authorization||'',res,upstream,sid,{...r,agentline_fresh:cp.state==='new'||undefined,messages:(()=>{const out=f.length?[...f]:ms.slice(-1);const sys=ms.find(m=>m.role==='system');if(sys&&/deepseek-v4|freepi/i.test(String(r.model||''))&&!out.includes(sys))out.unshift(sys);return out})()},rid0);}
-const op=localOp||operators.route(r.model);extractImages(r,{inline:op instanceof operators.RpcOperator||op instanceof operators.DevecoOperator});
+const op=localOp||operators.route(r.model);extractImages(r,{inline:op instanceof operators.BridgeOperator||op instanceof operators.DevecoOperator});
 if(op.guard&&!guardCheck(r.messages||[]))return json(res,409,{error:{message:'cache miss: unknown session rejected',type:'cache_miss',code:'session_not_cached'}});
 const rid=op.submit(r,headerSid); const t0=Date.now();let closed=false;res.on('close',()=>{closed=true;if(!res.writableEnded)(op as any).abort?.(rid)});
 log('req',{id:rid,model:r.model,sid:headerSid||'default',source:headerSid?'x-session-id':'none',msgs:(r.messages||[]).length,stream:!!r.stream,bytes:(r as any).__bytes??0});

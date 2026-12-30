@@ -2,7 +2,7 @@
 
 | 线 | 模式 | 说明 |
 |---|---|---|
-| freepi（9402） | `real_usage: true` → **真实 token** | CLI 的 `message_end`/`agent_end` 上报 |
+| freepi（8318 TUI 桥） | `real_usage: true` → **真实 token** | CLI 的 `message_end`/`agent_end` 上报 |
 | deveco（9403） | `real_usage: true` → **真实 token** | `info.tokens`（含 cache/read/write/reasoning） |
 | muse（9401，VM，转发） | **文本估算**（网关侧 `forward_usage: "estimate"`） | 上游返回的 usage 被网关改写；真实值拿不到 |
 
@@ -16,7 +16,7 @@
 `gateway-ts/agentline.config.json` 对应路由配置 `"real_usage": true` 即透传：
 
 ```json
-{ "models": ["freepi/deepseek-v4.1-flash-1214"], "url": "http://192.168.31.253:9402", "real_usage": true }
+{ "models": ["freepi/particle"], "url": "http://192.168.31.253:8318", "real_usage": true }
 ```
 
 映射到 OpenAI 形状（故意偏大，协议不变量 `total=prompt+completion` / reasoning⊆completion / cached≤prompt）：

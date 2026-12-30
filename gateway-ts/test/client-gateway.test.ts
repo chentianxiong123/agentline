@@ -11,7 +11,7 @@ res.end(JSON.stringify({id:'x',object:'chat.completion',choices:[{index:0,messag
 await new Promise<void>(r=>up.listen(0,'127.0.0.1',r));
 const upUrl='http://127.0.0.1:'+(up.address() as any).port;
 process.env.AGENTLINE_ROUTES=`freepi=${upUrl},freepi/deepseek-v4.1-flash-1214=${upUrl}`;
-const {createServer}=await import('../src/server.ts');(await import('../src/operators.ts')).resetRoutes({rpc:[]});
+const {createServer}=await import('../src/server.ts');(await import('../src/operators.ts')).resetRoutes({bridge:[]});
 const gw=createServer();await new Promise<void>(r=>gw.listen(0,'127.0.0.1',r));
 const base='http://127.0.0.1:'+(gw.address() as any).port;
 const post=(model:string,messages:any[])=>fetch(base+'/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json','x-session-id':'cgw-1',authorization:'Bearer t'},body:JSON.stringify({model,messages})});
@@ -24,13 +24,13 @@ assert.equal(seen[0].messages[0].role,'system');assert.equal(seen[0].messages[0]
 test.after(()=>{gw.closeAllConnections();gw.close();up.closeAllConnections();up.close();});
 
 /* 混合模式:本地 operator 优先,其余转发,未知 400 */
-test('本地模型走 operator,不转发',async()=>{const calls:any[]=[];const real=globalThis.fetch;
- (globalThis as any).fetch=async(url:any,init:any)=>{const u=String(url);
-  if(u.startsWith('http://svc-local')){calls.push({u,body:JSON.parse(init.body)});const s=new ReadableStream({start(c){c.enqueue(new TextEncoder().encode('data: '+JSON.stringify({type:'done',text:'LOCAL',gen:1})+'\n\n'));c.close()}});return{ok:true,status:200,body:s}}
-  return real(url,init)};
+test('本地模型走 operator,不转发',async()=>{const calls:any[]=[];
+ const srv=http.createServer(async(req,res)=>{let b='';for await(const c of req)b+=c;calls.push({u:req.url,body:JSON.parse(b||'{}')});
+  res.end(JSON.stringify({text:'LOCAL',session:'F',new:false}))});
+ await new Promise<void>(r=>srv.listen(0,'127.0.0.1',r));
  const {resetRoutes}=await import('../src/operators.ts');
- resetRoutes({rpc:[{models:['freepi'],url:'http://svc-local',callback:'http://127.0.0.1:1/tool-call'}]});
+ resetRoutes({bridge:[{models:['freepi'],url:'http://127.0.0.1:'+(srv.address() as any).port,callback:'http://127.0.0.1:1/tool-call'}]} as any);
  seen=[];const j:any=await (await post('freepi',[{role:'user',content:'hi'}])).json();
  assert.equal(j.choices[0].message.content,'LOCAL','应走本地 operator');assert.equal(seen.length,0,'不该转发给上游');
  assert.equal(calls.length,1);
- (globalThis as any).fetch=real});
+ srv.closeAllConnections();srv.close()});

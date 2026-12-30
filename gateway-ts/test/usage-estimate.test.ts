@@ -31,5 +31,5 @@ const a=estimateUsage(req(),'好的').prompt_tokens,b=estimateUsage(req(),'好�
 
 test('队列线(muse)可配 usage_mode=estimate',async()=>{writeCfg({usage_mode:'estimate'});
 const {resetRoutes,route}=await import('../src/operators.ts');
-resetRoutes({rpc:[],usage_mode:'estimate'});
+resetRoutes({bridge:[],usage_mode:'estimate'});
 const op:any=route('agentline-1');assert.equal(op.profile.mode,'estimate','队列 operator 应走估算')});

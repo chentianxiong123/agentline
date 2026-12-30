@@ -14,7 +14,7 @@
 - 日志 `agentline-9400.jsonl`（5MB 轮转）；由 supervisord 托管（`/etc/supervisor/conf.d/agentline-gateway.conf`，自动拉起）
 
 ## 华为机
-- `/root/agentline-rpc`（已退役的 freepi 9402 服务，备份）、`/root/agentline-freebuff`（freebuff 9404 服务）、`/root/freebuff-fork`（fork 二进制）
+`/root/agentline-freebuff`（freebuff 9404 服务）、`/root/freebuff-fork`（fork 二进制）
 - deveco serve 9403、插件 `~/.config/deveco/plugins/agentline.js`、系统提示词 `/root/agentline-system.txt`
 - 数据库：无；配置都在文件；无 systemd（setsid+supervisor/手动）
 

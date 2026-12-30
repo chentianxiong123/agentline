@@ -18,7 +18,7 @@ const up=http.createServer(async(req,res)=>{let b='';for await(const c of req)b+
  res.setHeader('Content-Type','application/json');
  res.end(JSON.stringify({id:'x',object:'chat.completion',created:0,model:j.model,choices:[{index:0,message:{role:'assistant',content:'上游回复'},finish_reason:'stop'}],usage:{prompt_tokens:1,completion_tokens:1,total_tokens:2}}))});
 await new Promise<void>(r=>up.listen(UP,'127.0.0.1',r));
-const {createServer}=await import('../src/server.ts');(await import('../src/operators.ts')).resetRoutes({rpc:[]});
+const {createServer}=await import('../src/server.ts');(await import('../src/operators.ts')).resetRoutes({bridge:[]});
 const gw=createServer();await new Promise<void>(r=>gw.listen(0,'127.0.0.1',r));
 const base='http://127.0.0.1:'+(gw.address() as any).port;
 const post=(body:any)=>fetch(base+'/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json','x-session-id':'fw1'},body:JSON.stringify({model:'muse-spark-1.3',...body})});

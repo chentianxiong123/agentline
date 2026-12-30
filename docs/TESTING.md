@@ -5,7 +5,7 @@ cd gateway-ts && node --test --test-concurrency=1 test/*.test.ts
 # 需要可写的 HOME 时：AGENTLINE_HOME=/tmp/alhome ...
 ```
 
-**35 个测试文件 / 290 例**，全部本地进程内跑完；不需要真 free-pi、deveco、模型额度。
+**29 个测试文件 / 216 例**，全部本地进程内跑完；不需要真 free-pi、deveco、模型额度。
 
 ## 分层
 
@@ -19,7 +19,7 @@ cd gateway-ts && node --test --test-concurrency=1 test/*.test.ts
 | **健壮性** | `adversarial` `concurrent` `many` `pool` `deveco-sync` `dual-agent` | 双会话工具批次不串、乱序结果、空消息、超长 prompt、并发 |
 
 ## 关键替身
-- `operators/freepi-rpc/fake-cli.mjs`：严格说 pi RPC 协议（含 `get_state/get_entries/compact/set_thinking_level`），可模拟工具回调、`LONGOUT`（length）、图片
+- `operators/freepi-bridge/agentline-bridge.js`：TUI 桥插件（插件跑在官方 free-pi-cli TUI 进程内）
 - 假 OpenCode 宿主：直接 import `operators/deveco-bridge/plugin.mjs`，用假 `tool()` 跑 hook
 - 假上游：`http.createServer` 模拟 muse 网关（SSE/非流式/5xx/挂住）
 

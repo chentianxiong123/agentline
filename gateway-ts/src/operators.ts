@@ -1,6 +1,9 @@
 import fs from 'node:fs'; import crypto from 'node:crypto'; import path from 'node:path'; import http from 'node:http'; import https from 'node:https';
 import {SessionStore,latestPrompt} from './session.ts';
-import {mapUsage} from './rpc-operator.ts';
+/* pi 的 usage:{input,output,cacheRead,cacheWrite,reasoning} -> OpenAI 形状 */
+export function mapUsage(u:any){if(!u)return undefined;const inp=Number(u.input||0),cr=Number(u.cacheRead||0),cw=Number(u.cacheWrite||0),out=Number(u.output||0),rs=Number(u.reasoning||0);
+const prompt=inp+cr+cw,completion=out+rs;
+return{prompt_tokens:prompt,completion_tokens:completion,total_tokens:prompt+completion,prompt_tokens_details:{cached_tokens:cr},completion_tokens_details:{reasoning_tokens:rs}}}
 import * as transport from './transport.ts'; import type {Req,Resp} from './config.ts'; import type {Profile} from './usage.ts';
 const DATA_DIR=process.env.AGENTLINE_DATA_DIR||'';const sesFile=DATA_DIR?path.join(DATA_DIR,'deveco.bindings.json'):'';const sentFile=DATA_DIR?path.join(DATA_DIR,'deveco.sent-sys.json'):'';function loadSes(){if(!sesFile)return new Map();try{return new Map(Object.entries(JSON.parse(fs.readFileSync(sesFile,'utf8'))))}catch{return new Map()}}function saveSes(m:Map<string,string>){if(!sesFile)return;try{fs.writeFileSync(sesFile,JSON.stringify(Object.fromEntries(m)))}catch{}}function loadSent(){if(!sentFile)return new Set<string>();try{return new Set<string>(JSON.parse(fs.readFileSync(sentFile,'utf8')))}catch{return new Set<string>()}}function saveSent(s:Set<string>){if(!sentFile)return;try{fs.writeFileSync(sentFile,JSON.stringify([...s]))}catch{}}
 export interface Operator{guard:boolean;profile:Profile;submit(req:Req,sessionId?:string):string;poll(rid:string):Resp|null;partial(rid:string):string;toolCall?(name:string,args:unknown):Promise<string>}
@@ -32,6 +35,8 @@ constructor(c:string|{url:string;callback?:string;platform_tokens?:number;real_u
   this.url=o.url.replace(/\/$/,'');this.cbBase=String(o.callback||process.env.AGENTLINE_CALLBACK_URL||'').replace(/\/$/,'');this.tok=process.env.AGENTLINE_TOKEN||'';
   this.profile={platform_tokens:(o as any).platform_tokens??12000,growth:true,mode:(o as any).real_usage?'real':((o as any).usage_mode||'fake')};}
 svcKnown=new Map<string,string>();
+/* alias 链(r1→r2→r3)追到底:多轮工具后最终答案要能被最新 rid 的 poll 拿到 */
+finalRid(rid:string){let cur=rid;const seen=new Set<string>([cur]);while(this.alias.has(cur)){const nx=this.alias.get(cur)!;if(seen.has(nx))break;seen.add(nx);cur=nx}return cur}
 cb(sid:string){if(!this.cbBase)return '';const base=this.cbBase.replace(/\/tool-call$/,'');return base+'/tool-call?s='+encodeURIComponent(sid)}
 /* 网关模型名 -> 宿主模型 id:默认去掉 freepi/ 前缀,旧名用配置 model_map 映射 */
 hostModel(model?:string){const m=String(model||'');return m?(this.cfgModelMap[m]||m.replace(/^freepi\//,'')):''}
@@ -44,7 +49,8 @@ partial(rid:string){return this.textPartial.get(rid)||''}
 partialReasoning(rid:string){return this.reasoning.get(rid)||''}
 pushText(delta:string){if(this.pendingRid&&delta)this.textPartial.set(this.pendingRid,(this.textPartial.get(this.pendingRid)||'')+delta)}
 pushReasoning(delta:string){if(this.pendingRid&&delta)this.reasoning.set(this.pendingRid,(this.reasoning.get(this.pendingRid)||'')+delta)}
-abort(rid?:string){this.batch=[];if(rid){this.done.delete(rid);this.textPartial.delete(rid);this.reasoning.delete(rid)}}
+abort(rid?:string){this.batch=[];if(rid){const fin=this.finalRid(rid);this.done.delete(rid);this.done.delete(fin);this.textPartial.delete(rid);this.reasoning.delete(rid);
+  const sid=this.ridSid.get(rid);if(sid)void fetch(this.url+'/abort?s='+encodeURIComponent(sid),{method:'POST'}).catch(()=>{})}}
 ownsSession(sid:string){return this.sessions.sessions.has(sid)}
 submit(req:Req,sessionId?:string){const rid=crypto.randomUUID().replace(/-/g,'').slice(0,16);const msgs=req.messages||[];
 /* 工具结果回程:不新开 prompt,resolve 插件里等待的客户端工具,模型在同一轮继续 */
@@ -72,7 +78,7 @@ const body:any={session:sid,prompt,tools:req.tools||[],...(model?{model}:{}),...
 if(needHistory)body.history=this.historyOf(msgs);
 longFetch(this.url+'/prompt',{'Content-Type':'application/json',...(cb?{'x-agentline-callback':cb}:{})},JSON.stringify(body))
 .then(async r=>{if(!r.ok)throw new Error('bridge_http_'+r.status+': '+(await r.text()));return r.json()})
-.then((j:any)=>{const fin=this.alias.get(rid)||rid;
+.then((j:any)=>{const fin=this.finalRid(rid);
   if(j.session)this.svcKnown.set(sid,String(j.session));
   if(j.new&&needHistory){/* 插件新建了 CLI 会话:下一轮再带 history */this.svcKnown.delete(sid)}
   if(j.error){this.done.set(fin,{content:'',error:{message:String(j.error),code:'freepi_error'}});return}
@@ -85,7 +91,7 @@ longFetch(this.url+'/prompt',{'Content-Type':'application/json',...(cb?{'x-agent
 .catch(e=>{this.done.set(this.alias.get(rid)||rid,{content:'',error:{message:String((e as Error).message||e),code:'bridge_error'}})});
 return rid}
 poll(rid:string){if(this.batch.length&&(this.expected>0&&this.batch.length>=this.expected||true)){const b=this.batch.splice(0);this.expected=0;return{content:'',tool_calls:b}}
-const v=this.done.get(rid);if(v){this.done.delete(rid);return v}return null}
+const fin=this.finalRid(rid);const v=this.done.get(fin)||this.done.get(rid);if(v){this.done.delete(fin);this.done.delete(rid);return v}return null}
 toolCall(name:string,args:unknown,sessionID?:string){return new Promise<string>((resolve,reject)=>{
 const tc={id:'call_'+crypto.randomUUID().replace(/-/g,'').slice(0,12),type:'function',function:{name,arguments:JSON.stringify(args)}};
 if(!this.batch.length)this.batchT=Date.now();this.batch.push(tc);this.waiters.push({resolve});this.pending.set(tc.id,{resolve,sid:sessionID||''});
@@ -160,8 +166,7 @@ poll(rid:string){if(this.aborted.has(rid)){this.drop(rid);return{content:'',erro
 drop(rid:string){const fin=this.finalRid(rid);for(const k of [rid,fin]){this.textPartial.delete(k);this.reasoning.delete(k);this.rParts.delete(k);this.tParts.delete(k);this.aborted.delete(k);this.ridModel.delete(k);this.ridSid.delete(k);this.done.delete(k)}for(const[k,v]of[...this.alias])if(k===rid||k===fin||v===rid||v===fin)this.alias.delete(k)}
 toolCall(name:string,args:unknown,sessionID?:string){let sid='';for(const[k,v]of this.ses)if(v===sessionID)sid=k;if(sid&&!this.activeBySid.has(sid))return Promise.resolve('aborted by user');return new Promise<string>((resolve,reject)=>{const tc={id:'call_'+crypto.randomUUID().replace(/-/g,'').slice(0,12),type:'function',function:{name,arguments:JSON.stringify(args)}};const done=(s:string)=>{clearTimeout(t);resolve(s)};const t=setTimeout(()=>{this.pending.delete(tc.id);const e=sid?this.batches.get(sid):undefined;if(e)e.batch=e.batch.filter((x:any)=>x.id!==tc.id);this.batch=this.batch.filter((x:any)=>x.id!==tc.id);reject(new Error('tool_call_timeout: '+name))},300000);t.unref();if(sid){let e=this.batches.get(sid);if(!e){e={batch:[],batchT:0};this.batches.set(sid,e)}if(!e.batch.length)e.batchT=Date.now();e.batch.push(tc)}else{if(!this.batch.length)this.batchT=Date.now();this.batch.push(tc)}this.pending.set(tc.id,{resolve:done,sid})})}
 setExpected(n:number){this.expected=n}}
-import {loadConfig,type Config} from './config.ts'; import {RpcOperator} from './rpc-operator.ts';
-export {RpcOperator};
+import {loadConfig,type Config} from './config.ts';
 export const ROUTES=new Map<string,Operator>();
 /* 按当前环境 + 配置重建路由;测试用 resetRoutes({rpc:[]}) 隔离部署配置 */
 export function resetRoutes(cfg:Config=loadConfig()){ROUTES.clear();
@@ -171,11 +176,9 @@ if(um==='estimate'||um==='fake')(qop.profile as any).mode=um;
 /* 只有显式配了 AGENTLINE_MODEL 才注册队列线(VM=muse-spark-1.3);未配时不暴露假的 agentline-1 */
 const qm=process.env.AGENTLINE_MODEL;if(qm){const bare=String(qm).replace(/^freepi\//,'');ROUTES.set('muse/'+bare,qop)}
 if(process.env.AGENTLINE_DEVECO_URL){const op=new DevecoOperator(process.env.AGENTLINE_DEVECO_URL);ROUTES.set(process.env.AGENTLINE_DEVECO_MODEL||'deveco/deveco',op)}
-applyBridgeRoutes(ROUTES,cfg);applyRpcRoutes(ROUTES,cfg);applyDevecoRoutes(ROUTES,cfg);return ROUTES}
+applyBridgeRoutes(ROUTES,cfg);applyDevecoRoutes(ROUTES,cfg);return ROUTES}
 /* freepi TUI 桥路由:url 指向华为机 8318(官方 CLI 进程内插件) */
 export function applyBridgeRoutes(m:Map<string,Operator>,cfg:Config){for(const r of (cfg.bridge||[])){const op=new BridgeOperator(r as any) as Operator;for(const md of r.models)m.set(md,op)}}
-/* 配置里的 rpc 路由注册到 ROUTES;同名后写即覆盖 */
-export function applyRpcRoutes(m:Map<string,Operator>,cfg:Config){for(const r of cfg.rpc){const op=new RpcOperator(r) as Operator;for(const md of r.models)m.set(md,op)}}
 /* deveco 路由:url 直连 serve(9403),callback 指向本网关,不再经 8319 桥 */
 export function applyDevecoRoutes(m:Map<string,Operator>,cfg:Config){for(const r of cfg.deveco||[]){const op=new DevecoOperator(r) as Operator;for(const md of r.models)m.set(md,op)}}
 export function route(model?:string){return (model&&ROUTES.get(model))||ROUTES.values().next().value as Operator}

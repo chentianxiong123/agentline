@@ -2,7 +2,7 @@ import test from 'node:test'; import assert from 'node:assert'; import fs from '
 /* /tool-call 必须鉴权:否则局域网内任何人都能让 pi 在自己机器上执行命令 */
 const TMP=fs.mkdtempSync(path.join(os.tmpdir(),'al-tc-'));
 process.env.AGENTLINE_HOME=TMP; process.env.AGENTLINE_TOKEN='s3cret';
-const {createServer}=await import('../src/server.ts');(await import('../src/operators.ts')).resetRoutes({rpc:[]});
+const {createServer}=await import('../src/server.ts');(await import('../src/operators.ts')).resetRoutes({bridge:[]});
 const gw=createServer();await new Promise<void>(r=>gw.listen(0,'127.0.0.1',r));
 const base='http://127.0.0.1:'+(gw.address() as any).port;
 const post=(headers:any)=>fetch(base+'/tool-call',{method:'POST',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify({name:'bash',arguments:{command:'id'},sessionID:'x'})});

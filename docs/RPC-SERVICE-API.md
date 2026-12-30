@@ -1,9 +1,9 @@
-# 插件服务 API（9402/9404，`operators/freepi-rpc/service.mjs`）
+# 插件服务 API（9404，`operators/freebuff-rpc/service.mjs`）
 
 插件服务进程：跑 agent 本体（freepi: free-pi-cli 池；freebuff: fork `--rpc` 池），只认一次输入，
 不碰增量剥离和会话黏性（那是网关进程的事，见 [TERMS.md](TERMS.md)）。
 
-- 地址：`http://192.168.31.253:9402`（freebuff 9404 同 API）
+- 地址：`http://192.168.31.253:9404`（freebuff 线；freepi 9402 已退役，改走 TUI 桥 8318）
 - 鉴权：除 `/healthz` 外都要 `authorization: Bearer <token>`（token 在 `service.config.json`）
 - 响应：JSON；流式接口为 SSE（`text/event-stream`）
 
@@ -75,5 +75,5 @@ session；live 会话带 `resumed: true`。会话文件不存在时回退为新�
 `POST /prompt`、`POST /abort`、`POST /close`、`GET /status` 保留，行为与资源接口一致。
 
 ## 换后端
-只要新实现提供上面这套资源 API（会话 CRUD + `/session/:id/prompt` SSE + `/event`），网关 `RpcOperator` 不需要改；
+只要新实现提供上面这套资源 API（会话 CRUD + `/session/:id/prompt` SSE + `/event`）；
 freebuff 线复用本服务 + fork RPC 就是这样接的。

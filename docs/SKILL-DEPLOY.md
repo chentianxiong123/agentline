@@ -3,13 +3,13 @@
 拓扑：pi -> new-api(渠道24) -> **网关进程(meilan 9400)**；网关按 model 分发：
 - freepi：网关内 BridgeOperator --> 华为机 **TUI 桥 8318**（插件 `~/.pi/extensions/agentline-bridge.js` 跑在官方 free-pi-cli TUI 进程内，tmux 后台；广告照走）
 - deveco：网关内 DevecoOperator -> 华为机 **插件服务进程 9403**（deveco serve，0.0.0.0+Basic，插件在 serve 内）
-- freebuff（实验）：网关内 RpcOperator -> 华为机 **插件服务进程 9404**（复用 service.mjs + Freebuff fork `--rpc`；待登录/路由）
+- freebuff（实验）：未接入网关（freepi RPC 退役后 RpcOperator 已删；待登录/路由）
 - 其余按 model 转发 muse：VM **插件服务进程 9401**（文件队列 + 接线员）
 
 各平台细节见 `operators/<平台>/README.md`。
 
 ## 铁律与关键
-- ryzen 只开发不部署；meilan 是本地服务器；华为机类似 VM；不用 systemd。meilan 网关用 supervisord（`/etc/supervisor/conf.d/agentline-gateway.conf`），华为 `supervisor.sh` 巡检 9402/9403/9404，VM `supervisor.sh` 巡检 9401（显式 HOME/AGENTLINE_HOME）；启动脚本用 setsid nohup 后台化
+- ryzen 只开发不部署；meilan 是本地服务器；华为机类似 VM；不用 systemd。meilan 网关用 supervisord（`/etc/supervisor/conf.d/agentline-gateway.conf`），华为 `supervisor.sh` 巡检 9403/9404，VM `supervisor.sh` 巡检 9401（显式 HOME/AGENTLINE_HOME）；启动脚本用 setsid nohup 后台化
 - 缺 x-session-id 严格 400；代码先在 ryzen `/mnt/shared/agentline` 改、mock 测试全绿再同步部署；部署后 curl /healthz 并实发一条带 x-session-id 请求
 - 重启服务先确认旧进程端口释放；启动脚本必须 setsid nohup 后台化，否则 ssh 假阻塞
 - 摘要请求拦截在网关 9400 生效：双特征识别回空日志 `compaction-intercept`（永久保留）；会话同步用 checkpoint `{len,prefixHash}`（new/append/changed；changed 不重建下游）

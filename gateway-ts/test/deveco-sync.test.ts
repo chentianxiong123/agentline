@@ -1,7 +1,7 @@
 import test from 'node:test'; import assert from 'node:assert'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import http from 'node:http';
 process.env.AGENTLINE_HOME=fs.mkdtempSync(path.join(os.tmpdir(),'al-'));
 process.env.AGENTLINE_DATA_DIR=process.env.AGENTLINE_HOME!;
-const {DevecoOperator,resetRoutes}=await import('../src/operators.ts');resetRoutes({rpc:[]});
+const {DevecoOperator,resetRoutes}=await import('../src/operators.ts');resetRoutes({bridge:[]});
 const sleep=(ms:number)=>new Promise(r=>setTimeout(r,ms));
 async function mockDeveco(){
 const calls:string[]=[];let sesN=0;

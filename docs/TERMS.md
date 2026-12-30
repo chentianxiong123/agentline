@@ -16,12 +16,12 @@
 | 端口 | 线 | 在哪 | 进程 |
 |---|---|---|---|
 | 9401 | muse | VM 192.168.123.100 | 文件队列 + 接线员（`wait-req`/`agent-answer`） |
-| 9402 | freepi | 华为 192.168.31.253 | `service.mjs` 管 free-pi-cli 池（`FREEPI_RPC=1`，插件在 CLI 内） |
+| 8318 | freepi TUI 桥 | 华为 192.168.31.253 | tmux 里的 `free-pi-cli`（TUI 进程内插件 `agentline-bridge.js`） |
 | 9403 | deveco | 华为 192.168.31.253 | `deveco serve`（0.0.0.0 + Basic，插件在 serve 内） |
 | 9404 | freebuff | 华为 192.168.31.253 | 复用 `service.mjs` + Freebuff fork `--rpc`（实验） |
 
 ## 其它词
-- **Operator**：网关里的对接代码：`QueueOperator`（muse）/`RpcOperator`（freepi/freebuff）/`DevecoOperator`（deveco）。
+- **Operator**：网关里的对接代码：`QueueOperator`（muse）/`BridgeOperator`（freepi TUI 桥）/`DevecoOperator`（deveco）。
 - **线**：pi 到某个 agent 宿主的通路（muse/freepi/deveco/freebuff）。
 - **客户端工具回环**：插件把工具调用 POST 回网关 `/tool-call`，网关推给 pi，pi 本机执行，结果回灌同轮继续。
 - **用量**：freepi/deveco `real_usage:true` 真实 token；muse 用估算（platform+growth+rounds+抖动）。
