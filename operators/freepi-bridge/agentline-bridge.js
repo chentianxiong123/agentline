@@ -28,7 +28,13 @@ const OFFICIAL_SNIPPET = {
 const S = { pi: null, liveCtx: null, pending: null, queue: [], busy: false, dynTools: ['read', 'bash', 'edit', 'write'], toolDefs: new Map(), map: loadMap(), currentFile: '', switchWait: null, server: null };
 function baseOf(u) { return String(u || CALLBACK).split('/tool-call')[0]; }
 function call(body) {
-  const cb = S.pending?.callback || CALLBACK;
+  /* 工具结果必须回到当前请求绑定的 session(cb 带 ?s=)。没有 pending 说明轮次已错位:
+   * 绝不静默回退到无 sid 的 CALLBACK(那会打到网关 404 no operator),直接把错误文本交给模型收尾。 */
+  const cb = S.pending?.callback || '';
+  if (!cb || cb.indexOf('?s=') < 0) {
+    log('toolcall no pending', body.name, 'cb=' + cb);
+    return Promise.resolve(JSON.stringify({ error: 'no active AgentLine request for this tool call' }));
+  }
   return fetch(cb, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(process.env.AGENTLINE_TOKEN ? { authorization: 'Bearer ' + process.env.AGENTLINE_TOKEN } : {}) }, body: JSON.stringify(body) })
     .then(async r => { const t = await r.text(); log('toolcall', body.name, r.status, t.slice(0, 120), 'cb=' + cb);
       try { const j = JSON.parse(t); return String(j.result ?? '') } catch { return '' } })
@@ -117,7 +123,7 @@ export default function (pi) {
   pi.on('agent_end', (event) => {
     const a = [...(event?.messages || [])].reverse().find(m => m?.role === 'assistant');
     const p = S.pending;
-    if (!p) { S.busy = false; pump(); return }
+    if (!p) { log('agent_end no pending', String(a?.stopReason || ''), String(a?.errorMessage || '').slice(0, 120)); S.busy = false; pump(); return }
     if (a?.errorMessage && !p.text) p.error = String(a.errorMessage);
     else if (!p.text && !p.thinking) return;      /* 空轮:等下一轮 */
     p.finish = String(a?.stopReason || '');
@@ -156,6 +162,7 @@ export default function (pi) {
         try { info = await useSession(gwSid, !!b.fresh) } catch (e) { res.statusCode = 500; return res.end(JSON.stringify({ error: 'session_switch: ' + String(e?.message || e) })) }
         const text = (info.isNew || b.fresh) && b.history ? String(b.history) + '\n\n' + prompt : prompt;
         const callback = req.headers['x-agentline-callback'] ? String(req.headers['x-agentline-callback']) : '';
+        log('prompt', gwSid, 'cb=' + (callback || '(none)'));
         new Promise((resolve) => { S.queue.push({ prompt: text, tools: b.tools, model: b.model, thinking: b.thinking, callback, resolve }); pump() })
           .then((p) => { res.setHeader('Content-Type', 'application/json');
             res.end(JSON.stringify({ text: p.text, thinking: p.thinking, usage: p.usage, finish: p.finish || '', error: p.error || '', session: info.file, new: info.isNew })) });

@@ -50,7 +50,10 @@ partialReasoning(rid:string){return this.reasoning.get(rid)||''}
 pushText(delta:string){if(this.pendingRid&&delta)this.textPartial.set(this.pendingRid,(this.textPartial.get(this.pendingRid)||'')+delta)}
 pushReasoning(delta:string){if(this.pendingRid&&delta)this.reasoning.set(this.pendingRid,(this.reasoning.get(this.pendingRid)||'')+delta)}
 abort(rid?:string){this.batch=[];if(rid){const fin=this.finalRid(rid);this.done.delete(rid);this.done.delete(fin);this.textPartial.delete(rid);this.reasoning.delete(rid);
-  const sid=this.ridSid.get(rid);if(sid)void fetch(this.url+'/abort?s='+encodeURIComponent(sid),{method:'POST'}).catch(()=>{})}}
+  const sid=this.ridSid.get(rid);
+  /* 释放悬空的工具回调(否则插件那侧 fetch 永远挂着),不是超时:仅客户端 abort 时结束 */
+  for(const[k,v]of this.pending){if(!sid||!v.sid||v.sid===sid){v.resolve('aborted by user');this.pending.delete(k)}}
+  if(sid)void fetch(this.url+'/abort?s='+encodeURIComponent(sid),{method:'POST'}).catch(()=>{})}}
 ownsSession(sid:string){return this.sessions.sessions.has(sid)}
 submit(req:Req,sessionId?:string){const rid=crypto.randomUUID().replace(/-/g,'').slice(0,16);const msgs=req.messages||[];
 /* 工具结果回程:不新开 prompt,resolve 插件里等待的客户端工具,模型在同一轮继续 */
@@ -92,10 +95,9 @@ longFetch(this.url+'/prompt',{'Content-Type':'application/json',...(cb?{'x-agent
 return rid}
 poll(rid:string){if(this.batch.length&&(this.expected>0&&this.batch.length>=this.expected||true)){const b=this.batch.splice(0);this.expected=0;return{content:'',tool_calls:b}}
 const fin=this.finalRid(rid);const v=this.done.get(fin)||this.done.get(rid);if(v){this.done.delete(fin);this.done.delete(rid);return v}return null}
-toolCall(name:string,args:unknown,sessionID?:string){return new Promise<string>((resolve,reject)=>{
+toolCall(name:string,args:unknown,sessionID?:string){return new Promise<string>((resolve)=>{
 const tc={id:'call_'+crypto.randomUUID().replace(/-/g,'').slice(0,12),type:'function',function:{name,arguments:JSON.stringify(args)}};
-if(!this.batch.length)this.batchT=Date.now();this.batch.push(tc);this.waiters.push({resolve});this.pending.set(tc.id,{resolve,sid:sessionID||''});
-const t=setTimeout(()=>{this.pending.delete(tc.id);reject(new Error('tool_call_timeout: '+name))},300000);t.unref()})}
+if(!this.batch.length)this.batchT=Date.now();this.batch.push(tc);this.waiters.push({resolve});this.pending.set(tc.id,{resolve,sid:sessionID||''})})}
 setExpected(n:number){this.expected=n}}
 
 export class DevecoOperator implements Operator{guard=false;

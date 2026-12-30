@@ -81,6 +81,12 @@ noServingRecovery: false /* patched: 模型没健康路由时不要弹交互确�
 | `FREEPI_NO_LOOP_GUARD=1` | 关 runaway 熔断（连续 40 轮无真人输入会弹 Continue/Stop） |
 | `FREEPI_NO_CHOICE=1` / `FREEPI_NO_TIPS=1` | 关交互提示 |
 
+## 回调地址契约
+
+- 工具回调地址只认当前请求的 `x-agentline-callback`（带 `?s=<网关session>`，由网关随 `/prompt` 下发）
+- 插件里 `S.pending` 为空（轮次错位）时**绝不**回退到无 `?s=` 的环境变量 `AGENTLINE_CALLBACK`——那会打到网关 `404 no operator with toolCall`；改为返回错误文本给模型收尾并记日志 `toolcall no pending`
+- 网关侧 `BridgeOperator.toolCall` **没有兜底超时**；只有客户端 abort 时由 `abort()` 把所有挂起的工具回调 resolve 成 `aborted by user`
+
 ## 已知限制
 
 - 一个 TUI 进程 = 一个 CLI 会话上下文；不同网关 session 靠切会话文件隔离（切一次要重建 ExtensionRunner）
