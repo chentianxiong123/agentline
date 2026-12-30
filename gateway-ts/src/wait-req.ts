@@ -36,7 +36,7 @@ while (Date.now() < deadline) {
     try { closeSync(openSync(join(Q, `${rid}.claim`), 'wx')); } catch { try{const st=statSync(join(Q,`${rid}.claim`));if(Date.now()-st.mtimeMs>120000&&!existsSync(join(Q,`${rid}.resp.json`))){unlinkSync(join(Q,`${rid}.claim`));closeSync(openSync(join(Q,`${rid}.claim`),'wx'));}else continue;}catch{continue;} }
     console.log('ID', rid, 'SESSION', d.sessionId ?? '(none)');
     const tools = d.request?.tools ?? [];
-    const tf = join(HOME, 'tools.seen.json');
+    const tf = join(HOME, 'muse.tools.json');
     const seenT: Record<string, string> = existsSync(tf) ? JSON.parse(readFileSync(tf, 'utf8')) : {};
     const cur: Record<string, string> = {};
     for (const t of tools) cur[(t.function ?? t).name] = md5(JSON.stringify(sortKeys(t)));

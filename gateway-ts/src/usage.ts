@@ -1,4 +1,4 @@
-import fs from 'node:fs'; import {GROWTHF,loadConfig,type Req} from './config.ts';
+import fs from 'node:fs'; import {GROWTHF,GROWTH_ESTF,loadConfig,type Req} from './config.ts';
 /* mode: fake=假锯齿(默认) / estimate=按文本估算(没有 usage 通道的线用) / real=宿主透传(见 real_usage) */
 export type Profile={platform_tokens?:number;growth?:boolean;mode?:'fake'|'estimate'|'real'};
 export function est(t:unknown){const s=typeof t==='string'?t:JSON.stringify(t??'');let cjk=0;for(const ch of s)if(ch>='\u4e00'&&ch<='\u9fff')cjk++;return cjk+Math.floor((s.length-cjk)/4)+1}
@@ -35,10 +35,10 @@ const visible=est(content)+(extra?est(extra):0);
 const jc=Number(c.jitter??0.15), jp=Number(c.jitter_prompt??0.02);
 const completion=jit(Math.ceil(visible*cf*tm)+Math.max(0,rounds-2)*roundsOut+minOut,jc);
 let growth=0;
-if(c.growth!==false){try{growth=JSON.parse(fs.readFileSync(GROWTHF+'.estimate','utf8')).tokens||0}catch(e){if((e as NodeJS.ErrnoException).code!=='ENOENT')throw e}
+if(c.growth!==false){try{growth=JSON.parse(fs.readFileSync(GROWTH_ESTF,'utf8')).tokens||0}catch(e){if((e as NodeJS.ErrnoException).code!=='ENOENT')throw e}
 growth=Math.min(Math.max(growth,0),cap);
 const step=completion+jit(500,0.6);
-try{fs.writeFileSync(GROWTHF+'.estimate',JSON.stringify({tokens:growth+step>=cap?0:Math.min(growth+step,cap)}))}catch{}}
+try{fs.writeFileSync(GROWTH_ESTF,JSON.stringify({tokens:growth+step>=cap?0:Math.min(growth+step,cap)}))}catch{}}
 const overhead=platform+growth;
 /* platform 基线是硬底:抖动不能把它抖到基线以下 */
 const prompt=Math.max(platform,jit(Math.ceil(rawPrompt+overhead+Math.max(0,rounds-2)*bonus),jp));

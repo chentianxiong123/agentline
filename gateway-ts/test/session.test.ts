@@ -33,10 +33,10 @@ s.fresh('k8',Array.from({length:20},(_,i)=>({role:i%2?'assistant':'user',content
 const after=[U(''),U('tail'),U('new-q')];assert.deepEqual(s.fresh('k8',after),[U('new-q')]);
 assert.deepEqual(s.fresh('k8',[...after,A('a'),U('q2')]).map((m:any)=>m.content),['a','q2'])});
 test('落盘后重载还能命中',async()=>{const fs=await import('node:fs'),path=await import('node:path'),os=await import('node:os');
-const d=fs.mkdtempSync(path.join(os.tmpdir(),'al-sess-'));process.env.AGENTLINE_SEEN_FILE=path.join(d,'s.json');
+const d=fs.mkdtempSync(path.join(os.tmpdir(),'al-sess-'));process.env.AGENTLINE_DATA_DIR=d;
 const s=new SessionStore();s.fresh('k9',[U('a')]);s.flushSync();
 const s2=new SessionStore();assert.deepEqual(s2.fresh('k9',[U('a'),A('b'),U('c')]).map((m:any)=>m.content),['b','c']);
-delete process.env.AGENTLINE_SEEN_FILE});
+delete process.env.AGENTLINE_DATA_DIR});
 
 /* 判定结果告诉调用方:new=新会话(全量),append=尾部增量,changed=只发最新真实输入 */
 test('freshWith 返回判定:new/append/changed',()=>{const s=new SessionStore();
@@ -48,12 +48,12 @@ s.fresh('m2',h);assert.deepEqual(s.freshWith('m2',[...h,A('x'),U('y')]),{msgs:[A
 
 /* 每条线用自己的 seen 文件,不再共用一个互相覆盖 */
 test('SessionStore 后缀分文件:rpc/deveco 互不覆盖',async()=>{const fs=await import('node:fs'),path=await import('node:path'),os=await import('node:os');
-const d=fs.mkdtempSync(path.join(os.tmpdir(),'al-sfx-'));process.env.AGENTLINE_SEEN_FILE=path.join(d,'seen.json');
-const a=new SessionStore('.rpc'),b=new SessionStore('.deveco');
+const d=fs.mkdtempSync(path.join(os.tmpdir(),'al-sfx-'));process.env.AGENTLINE_DATA_DIR=d;
+const a=new SessionStore('freepi'),b=new SessionStore('deveco');
 a.fresh('s1',[U('a')]);b.fresh('s2',[U('x')]);a.flushSync();b.flushSync();
-const fa=JSON.parse(fs.readFileSync(path.join(d,'seen.json.rpc'),'utf8')),fb=JSON.parse(fs.readFileSync(path.join(d,'seen.json.deveco'),'utf8'));
+const fa=JSON.parse(fs.readFileSync(path.join(d,'freepi.sessions.json'),'utf8')),fb=JSON.parse(fs.readFileSync(path.join(d,'deveco.sessions.json'),'utf8'));
 assert.ok(fa.s1,'rpc 写自己的文件');assert.ok(fb.s2,'deveco 写自己的文件');assert.ok(!fa.s2&&!fb.s1,'不互相覆盖');
-delete process.env.AGENTLINE_SEEN_FILE});
+delete process.env.AGENTLINE_DATA_DIR});
 
 test('latestPrompt: append 取尾部第一条真实 user(跳过合成摘要/尾随 hook custom)',()=>{const msgs=[U('a'),A('old')];
 const tail=[A('reply'),U(COMPACT_MARK+' …摘要'),U('new-q'),U('hook-custom')];
@@ -65,10 +65,10 @@ test('latestPrompt: changed 取整段最后一条真实 user',()=>{const msgs=[U
 const p=latestPrompt(msgs,'changed',[msgs[msgs.length-1]]);assert.equal((p as any).content,'改后的问题')});
 
 test('旧 chain 账本条目迁移:首次按 changed 续接(不 FRESH),落盘覆盖成 checkpoint',async()=>{const fs=await import('node:fs'),path=await import('node:path'),os=await import('node:os');
-const d=fs.mkdtempSync(path.join(os.tmpdir(),'al-legacy-'));const f=path.join(d,'seen.json');
-process.env.AGENTLINE_SEEN_FILE=f;fs.writeFileSync(f,JSON.stringify({old:{chain:['h1','h2'],lastLen:2}}));
+const d=fs.mkdtempSync(path.join(os.tmpdir(),'al-legacy-'));const f=path.join(d,'muse.sessions.json');
+process.env.AGENTLINE_DATA_DIR=d;fs.writeFileSync(f,JSON.stringify({old:{chain:['h1','h2'],lastLen:2}}));
 const s=new SessionStore();const r=s.freshWith('old',[U('a'),A('b'),U('c')]);
 assert.equal(r.mode,'changed');assert.deepEqual(r.msgs.map((m:any)=>m.content),['c']);
 s.flushSync();
 const s2=new SessionStore();assert.equal(s2.freshWith('old',[U('a'),A('b'),U('c'),A('d'),U('e')]).mode,'append');const saved=JSON.parse(fs.readFileSync(f,'utf8'));assert.equal(typeof saved.old.prefixHash,'string');assert.equal(saved.old.chain,undefined);
-delete process.env.AGENTLINE_SEEN_FILE});
+delete process.env.AGENTLINE_DATA_DIR});

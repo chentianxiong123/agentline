@@ -1,7 +1,7 @@
 import http from 'node:http';
 import {QUEUE,TOKEN,PORT,TIMEOUT,LOGF,loadConfig,type Req} from './config.ts'; import {log} from './log.ts'; import {estimateUsage} from './usage.ts'; import crypto from 'node:crypto';
 import {extractImages} from './media.ts'; import {check as guardCheck} from './guard.ts';
-import * as transport from './transport.ts'; import * as protocol from './protocol.ts'; import * as operators from './operators.ts'; import {SessionStore,sessionIdFromHeaders,latestPrompt} from './session.ts'; import {MotherOperator} from './mother.ts'; import {parseRoutes,pickUpstream} from './client-gateway.ts'; const routes=parseRoutes(); const localSessions=new SessionStore(); const mother=new MotherOperator();
+import * as transport from './transport.ts'; import * as protocol from './protocol.ts'; import * as operators from './operators.ts'; import {SessionStore,sessionIdFromHeaders,latestPrompt} from './session.ts'; import {MotherOperator} from './mother.ts'; import {parseRoutes,pickUpstream} from './client-gateway.ts'; const routes=parseRoutes(); const localSessions=new SessionStore('muse'); const mother=new MotherOperator();
 const sleep=(ms:number)=>new Promise(r=>setTimeout(r,ms));
 function json(res:http.ServerResponse,code:number,obj:unknown){const b=JSON.stringify(obj);
 res.writeHead(code,{'Content-Type':'application/json','Content-Length':Buffer.byteLength(b)});res.end(b)}

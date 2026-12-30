@@ -1,5 +1,4 @@
-import crypto from 'node:crypto'; import fs from 'node:fs'; import path from 'node:path';
-export type Msg={role:string;content?:unknown;[k:string]:unknown};
+import crypto from 'node:crypto'; import fs from 'node:fs'; import path from 'node:path'; export type Msg={role:string;content?:unknown;[k:string]:unknown};
 export const textOfContent=(c:unknown)=>typeof c==='string'?c:JSON.stringify(c??'');
 export const msgHash=(m:Msg)=>crypto.createHash('md5').update(m.role+textOfContent(m.content)).digest('hex');
 /* 没带 x-session-id 时的会话绑定:用"第一条 user 消息"(追加/压缩都不变,换会话才变) */
@@ -48,7 +47,8 @@ type Checkpoint={len:number;prefixHash:string;legacy?:boolean};
 export class SessionStore{
   sessions=new Map<string,Checkpoint>(); file=''; cap=+(process.env.AGENTLINE_SEEN_CAP||200);
   /* suffix:同一网关里 rpc/deveco 各用一份文件。加载时忽略旧版 chain[] 条目,按空壳处理 */
-  constructor(suffix=''){ const base=process.env.AGENTLINE_SEEN_FILE||''; this.file=base?base+suffix:''; if(this.file){ try{ const d=JSON.parse(fs.readFileSync(this.file,'utf8')) as Record<string,any>;
+  /* line:线路名(muse/freepi/deveco),落盘统一为 <line>.sessions.json */
+  constructor(line='muse'){ const dir=process.env.AGENTLINE_DATA_DIR||''; this.file=dir?path.join(dir,line+'.sessions.json'):''; if(this.file){ try{ const d=JSON.parse(fs.readFileSync(this.file,'utf8')) as Record<string,any>;
       for(const [id,v] of Object.entries(d)){
         if(v&&typeof v.len==='number'&&typeof v.prefixHash==='string')this.sessions.set(id,{len:v.len,prefixHash:v.prefixHash});
         else if(v&&Array.isArray(v.chain))this.sessions.set(id,{len:0,prefixHash:'',legacy:true});

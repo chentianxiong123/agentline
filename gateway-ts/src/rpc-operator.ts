@@ -20,7 +20,7 @@ done=new Map<string,Resp>();batches=new Map<string,{batch:unknown[];batchT:numbe
 sb(sid:string){let e=this.batches.get(sid);if(!e){e={batch:[],batchT:0};this.batches.set(sid,e)}return e}
 sessions:SessionStore;alias=new Map<string,string>();curRid=new Map<string,string>();gen=new Map<string,number>();
 textPartial=new Map<string,string>();reasoning=new Map<string,string>();ctx=new Map<string,{sid:string;msgs:any[];prompt:string;lvl:string;model:string;req:Req}>();
-constructor(cfg:RpcRoute){this.cfg=cfg;this.sessions=new SessionStore('.rpc'+(cfg.ledger?'-'+cfg.ledger:''));this.profile={platform_tokens:cfg.platform_tokens??12000,growth:true,mode:cfg.real_usage?'real':(cfg.usage_mode||'fake')}}
+constructor(cfg:RpcRoute){this.cfg=cfg;this.sessions=new SessionStore(cfg.ledger||((cfg.models||[])[0]||'').split('/')[0]||'rpc');this.profile={platform_tokens:cfg.platform_tokens??12000,growth:true,mode:cfg.real_usage?'real':(cfg.usage_mode||'fake')}}
 partial(rid:string){return this.textPartial.get(rid)||''}
 partialReasoning(rid:string){return this.reasoning.get(rid)||''}
 finalRid(rid:string){return this.alias.get(rid)||rid}

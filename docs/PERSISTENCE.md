@@ -7,7 +7,9 @@
 
 ## meilan 网关进程
 - `/opt/agentline-gateway`：代码 + `agentline.config.json` + `start-gw.sh`
-- 会话账本文件（`start-gw.sh` 的 `AGENTLINE_SEEN_FILE` 指向；rpc/deveco 各自独立后缀）、`deveco-ses.json*`
+- 网关数据目录 `AGENTLINE_DATA_DIR=/opt/agentline-gateway`，文件命名统一 `<line>.<kind>.json`：
+  - `muse.sessions.json` / `freepi.sessions.json` / `deveco.sessions.json`：每会话 checkpoint `{len,prefixHash}`
+  - `deveco.bindings.json`：网关 sid → deveco serve 会话 id；`deveco.sent-sys.json`：已发过 system 的 sid
 - 日志 `agentline-9400.jsonl`（5MB 轮转）；由 supervisord 托管（`/etc/supervisor/conf.d/agentline-gateway.conf`，自动拉起）
 
 ## 华为机

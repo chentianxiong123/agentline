@@ -10,7 +10,7 @@ process.env.AGENTLINE_CONFIG=CFGF;
 const {estimateUsage,est}=await import('../src/usage.ts');
 const TOOLS=[{type:'function',function:{name:'bash',description:'run bash',parameters:{type:'object',properties:{command:{type:'string'}}}}}];
 const req=(extra:any={})=>({messages:[{role:'system',content:'你是接线员'},{role:'user',content:'这是一段用来估算的中文输入'}],...extra}) as any;
-const reset=()=>{try{fs.unlinkSync(path.join(TMP,'operator_growth.json.estimate'))}catch{}};
+const reset=()=>{try{fs.unlinkSync(path.join(TMP,'muse.growth-estimate.json'))}catch{}};
 
 test('平台开销算进去(prompt >= platform_tokens)',()=>{reset();const u=estimateUsage(req(),'好的');assert.ok(u.prompt_tokens>=90000,'应含 90k 平台开销: '+u.prompt_tokens)});
 test('tools schema 计入',()=>{reset();const a=estimateUsage(req(),'好的');reset();const b=estimateUsage(req({tools:TOOLS}),'好的');

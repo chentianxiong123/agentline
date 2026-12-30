@@ -38,8 +38,8 @@ AgentLine 是**有会话黏性的远端 agent 接线层**，不是无状态通�
 // prefixHash = 上一轮 body 的整体 md5(含 role/content/tool_calls/tool_call_id/name)
 ```
 
-- 存内存 LRU（`AGENTLINE_SEEN_CAP` 默认 200），按线分文件持久化到 `AGENTLINE_SEEN_FILE` 对应的 `.rpc` / `.deveco` / 默认文件（每会话约 100B；250ms 防抖写）。
-- 多 rpc 线用 `RpcRoute.ledger` 指定独立后缀（如 `ledger:"freebuff"` → `seen.json.rpc-freebuff`），避免多 operator 共用整表互相覆盖。
+- 存内存 LRU（`AGENTLINE_SEEN_CAP` 默认 200），按线分文件持久化到 `AGENTLINE_DATA_DIR` 下的 `<line>.sessions.json`（muse/freepi/deveco；每会话约 100B；250ms 防抖写）。
+- 线路名取自 `RpcRoute.ledger`（可选覆盖）或模型前缀（`freepi/particle` → `freepi`），避免多 operator 共用整表互相覆盖。
 - 旧版 `{chain,lastLen}` 文件条目加载时只当作“已初始化热会话”：首次按 `changed` 续接（不 FRESH），下一轮覆盖为 `{len,prefixHash}`；摘要请求拦截不依赖它。
 
 ### 判定只有三种
@@ -67,8 +67,8 @@ AgentLine 是**有会话黏性的远端 agent 接线层**，不是无状态通�
 
 ### freepi / freebuff / deveco
 - 持久化/内存：`x-session-id → 下游会话` 映射
-  - deveco：`deveco-ses.json` + system 小哈希 `deveco-ses.json.sent.json`
-  - freepi/freebuff：服务侧 session/gen；RPC checkpoint 文件按 `ledger` 后缀独立
+  - deveco：`deveco.bindings.json` + system 小哈希 `deveco.sent-sys.json`
+  - freepi/freebuff：服务侧 session/gen；RPC checkpoint 文件按线路名独立（`<line>.sessions.json`）
 - 已有下游 + append/changed：只发最新真实 user（tool 走回环）；不因历史变化重建
 - 新下游/下游丢失：system + 完整历史初始化一次（**history 不包含当前最新 user，避免 history + prompt 重复**），prompt 最新 user
 - system/tools 变化：服务侧 setup 判重重发
@@ -76,14 +76,14 @@ AgentLine 是**有会话黏性的远端 agent 接线层**，不是无状态通�
 ### muse 队列线
 - 新 sid → 全量 + `FRESH`；append → 尾部全部新增消息；changed → 最新非合成输入，不发 FRESH、不换接线员
 - 去掉 `COMPACT` 标记和前缀 miss 判定（摘要请求仍由 9400 拦截回空）
-- `tools.seen.json` 只做工具清单差异打印
+- `muse.tools.json` 只做工具清单差异打印
 
 ### 模型切换
 - 映射/checkpoint 按线独立；切到新线：该线无 checkpoint → new → 新下游+全量历史一次；切回旧线：旧下游还活着就复用（checkpoint 仍匹配时可 append，否则 changed 最新 user），不主动杀，靠 idle/LRU 回收。
 - 同线内不按请求切模型；切换线路后远端记忆与另一条线的回复不互通 = 用户责任。
 
 ## 4. 持久化只剩什么
-- meilan：每会话 checkpoint `{len,prefixHash}`（100B 级，按 `.rpc/.deveco` 后缀分文件）、`deveco-ses.json`/`.sent.json`、配置/日志/growth 估算计数
+- meilan：每会话 checkpoint `{len,prefixHash}`（100B 级，`<line>.sessions.json` 分文件）、`deveco.bindings.json`/`deveco.sent-sys.json`、配置/日志/muse.growth*.json 计数
 - 下游：deveco SQLite 会话、freepi/freebuff 服务会话状态、VM queue/images、system 小哈希
 - **已删除**：`chain[]`/`lastLen` 哈希链、`compact/miss` 三态修补、`COMPACT` 标记、`compact_reset_keep`/压缩 growth 回落、`wait-req` 前缀 miss 文案
 

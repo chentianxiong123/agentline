@@ -7,8 +7,9 @@ export const TIMEOUT=+(process.env.AGENTLINE_TIMEOUT||600);
 export const PORT=+(process.env.AGENTLINE_PORT||9400);
 export const PLATFORM_TOKENS=+(process.env.AGENTLINE_PLATFORM_TOKENS||90000);
 export const LOGF=path.join(HOME,`agentline-${PORT}.jsonl`);
-export const SEENF=path.join(HOME,'seen.json');
-export const GROWTHF=path.join(HOME,'operator_growth.json');
+export const GUARD_SEENF=path.join(HOME,'muse.guard.json');
+export const GROWTHF=path.join(HOME,'muse.growth.json');
+export const GROWTH_ESTF=path.join(HOME,'muse.growth-estimate.json');
 export const GROWTH_CAP=+(process.env.AGENTLINE_GROWTH_CAP||660000);
 export const IMGDIR=path.join(HOME,'images');
 // 一切皆配置:代码同级 agentline.config.json,不新增环境变量。
