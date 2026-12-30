@@ -1,5 +1,5 @@
 import http from 'node:http';
-import {QUEUE,TOKEN,PORT,TIMEOUT,LOGF,loadConfig,type Req} from './config.ts'; import {log} from './log.ts'; import {estimateUsage} from './usage.ts'; import crypto from 'node:crypto';
+import {QUEUE,TOKEN,PORT,LOGF,loadConfig,type Req} from './config.ts'; import {log} from './log.ts'; import {estimateUsage} from './usage.ts'; import crypto from 'node:crypto';
 import {extractImages} from './media.ts'; import {check as guardCheck} from './guard.ts';
 import * as transport from './transport.ts'; import * as protocol from './protocol.ts'; import * as operators from './operators.ts'; import {SessionStore,sessionIdFromHeaders,latestPrompt} from './session.ts'; import {MotherOperator} from './mother.ts'; import {parseRoutes,pickUpstream} from './client-gateway.ts'; const routes=parseRoutes(); const localSessions=new SessionStore('muse'); const mother=new MotherOperator();
 const sleep=(ms:number)=>new Promise(r=>setTimeout(r,ms));
@@ -39,12 +39,12 @@ const rid0=crypto.randomUUID().replace(/-/g,'').slice(0,16);
 return relay(r,req.headers.authorization||'',res,upstream,sid,{...r,agentline_fresh:cp.state==='new'||undefined,messages:(()=>{const out=f.length?[...f]:ms.slice(-1);const sys=ms.find(m=>m.role==='system');if(sys&&/deepseek-v4|freepi/i.test(String(r.model||''))&&!out.includes(sys))out.unshift(sys);return out})()},rid0);}
 const op=localOp||operators.route(r.model);extractImages(r,{inline:op instanceof operators.RpcOperator||op instanceof operators.DevecoOperator});
 if(op.guard&&!guardCheck(r.messages||[]))return json(res,409,{error:{message:'cache miss: unknown session rejected',type:'cache_miss',code:'session_not_cached'}});
-const rid=op.submit(r,headerSid); const t0=Date.now();res.on('close',()=>{if(!res.writableEnded)(op as any).abort?.(rid)});
+const rid=op.submit(r,headerSid); const t0=Date.now();let closed=false;res.on('close',()=>{closed=true;if(!res.writableEnded)(op as any).abort?.(rid)});
 log('req',{id:rid,model:r.model,sid:headerSid||'default',source:headerSid?'x-session-id':'none',msgs:(r.messages||[]).length,stream:!!r.stream,bytes:(r as any).__bytes??0});
 if(r.stream){res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-cache'});
 const send=(o:unknown)=>res.write('data: '+JSON.stringify(o)+'\n\n');
 send(protocol.chunk(rid,r,{role:'assistant',content:''})); let sent=0; let sentR=0; let lastBeat=Date.now();
-while(Date.now()-t0<TIMEOUT*1000){const rt=(op as any).partialReasoning?String((op as any).partialReasoning(rid)||''):'';if(rt.length>sentR){send(protocol.chunk(rid,r,{reasoning_content:rt.slice(sentR)}));sentR=rt.length;lastBeat=Date.now()}const txt=op.partial(rid);
+for(;;){if(closed)return;const rt=(op as any).partialReasoning?String((op as any).partialReasoning(rid)||''):'';if(rt.length>sentR){send(protocol.chunk(rid,r,{reasoning_content:rt.slice(sentR)}));sentR=rt.length;lastBeat=Date.now()}const txt=op.partial(rid);
 if(txt.length>sent){send(protocol.chunk(rid,r,{content:txt.slice(sent)}));sent=txt.length}
 const resp=op.poll(rid);
 if(resp){if(resp.error){log('resp-error',{id:rid,wait_s:+((Date.now()-t0)/1000).toFixed(3),error:resp.error,stream:true},'error');send({error:resp.error});res.end('data: [DONE]\n\n');return}
@@ -57,16 +57,14 @@ if(resp.tool_calls)send(protocol.chunk(rid,r,{tool_calls:(resp.tool_calls as unk
 send(protocol.chunk(rid,r,{},resp.tool_calls?'tool_calls':resp.finish==='length'?'length':'stop'));
 if(r.stream_options?.include_usage!==false)send(protocol.usageChunk(rid,r,resp,op.profile));
 res.end('data: [DONE]\n\n');return}
-if(Date.now()-lastBeat>15000){send(protocol.chunk(rid,r,{content:''}));lastBeat=Date.now()} await sleep(50)}
-log('timeout',{id:rid,stream:true},'error');send({error:{message:'agent timeout: no reply within '+TIMEOUT+'s',code:'timeout'}});res.end('data: [DONE]\n\n');return}
-while(Date.now()-t0<TIMEOUT*1000){const resp=op.poll(rid);
+if(Date.now()-lastBeat>15000){send(protocol.chunk(rid,r,{content:''}));lastBeat=Date.now()} await sleep(50)}}
+for(;;){if(closed)return;const resp=op.poll(rid);
 if(resp){if(resp.error)return json(res,502,{error:resp.error});
 const c2=resp.content||((op as any).partial?String((op as any).partial(rid)||''):'')||'';if(c2)resp.content=c2;
 if(!c2&&!resp.tool_calls&&!resp.reasoning_content){const e={message:'empty reply from agent',code:'empty_reply'};log('resp-error',{id:rid,error:e},'error');return json(res,502,{error:e})}
 log('resp',{id:rid,wait_s:+((Date.now()-t0)/1000).toFixed(3),chars:c2.length});
 return json(res,200,protocol.completion(rid,r,resp,op.profile))}
-await sleep(50)}
-log('timeout',{id:rid},'error');json(res,504,{error:{message:'agent timeout: request queued, agent not awake'}})}
+await sleep(50)}}
 /* 转发(muse 线):默认原样透传;配置 forward_usage=estimate 时把上游的 usage 换成网关的文本估算 */
 async function relay(req:Req,auth:string,res:http.ServerResponse,upstream:string,sid:string,body:any,rid:string){
 let r:Response;

@@ -5,7 +5,7 @@ cd gateway-ts && node --test --test-concurrency=1 test/*.test.ts
 # 需要可写的 HOME 时：AGENTLINE_HOME=/tmp/alhome ...
 ```
 
-**34 个测试文件 / 290 例**，全部本地进程内跑完；不需要真 free-pi、deveco、模型额度。
+**35 个测试文件 / 290 例**，全部本地进程内跑完；不需要真 free-pi、deveco、模型额度。
 
 ## 分层
 
@@ -14,7 +14,7 @@ cd gateway-ts && node --test --test-concurrency=1 test/*.test.ts
 | **协议/工具函数** | `protocol` `usage` `usage-estimate` `session` `media` `guard` `ports` `log` | SSE 形状、真实用量映射/估算公式（平台开销/growth/rounds/抖动）、消息哈希、图片落盘与 inline、端口表一致性、日志轮转 |
 | **插件（进程内）** | `plugin` `deveco-plugin` | 假 pi / 假 OpenCode 宿主：命令注册、工具 schema 照抄、`setActiveTools`、system 替换、marker 摘除与按会话记回调 |
 | **插件服务** | `rpc-e2e` | 真 `service.mjs` + 假 CLI：会话 CRUD、历史（含 `?since`/`?last`）、stats、abort/compact/thinking、`/event`（含 `?since` 补发）、429 busy、CLI 被杀→404、槽位 LRU、图片、真实 usage |
-| **网关** | `rpc` `deveco` `server` `client-gateway` `rpc-chain` `forward-usage` `forward-errors` `timeout` | 资源路径、SSE 增量、工具回环、混合路由、未知模型 400、转发用量改写、上游 5xx/不可达、客户端断开、超时 |
+| **网关** | `rpc` `deveco` `server` `client-gateway` `rpc-chain` `forward-usage` `forward-errors` `no-timeout` | 资源路径、SSE 增量、工具回环、混合路由、未知模型 400、转发用量改写、上游 5xx/不可达、客户端断开、不兜底超时(卡住就挂着) |
 | **安全** | `toolcall-auth` | `/tool-call` 必须带 token；会话对不上立即 404（不挂 300s） |
 | **健壮性** | `adversarial` `concurrent` `many` `pool` `deveco-sync` `dual-agent` | 双会话工具批次不串、乱序结果、空消息、超长 prompt、并发 |
 

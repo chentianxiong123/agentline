@@ -58,7 +58,7 @@ async run(sid:string,rid:string){const fin=()=>this.finalRid(rid);
 const c=this.ctx.get(rid);if(!c){this.done.set(fin(),{content:'',error:{message:'rpc: lost request context',code:'freepi_error'}});return}
 /* 历史很大(最多20万字符):只有服务那边换过进程(gen 不匹配)才需要整段 history。
    先轻量 GET /session 拿服务的当前 gen;相等就不序列化/不传 history;探测失败按旧行为带全量 */
-let svcGen:number|undefined,svcResumable=false;try{const pr=await fetch(this.base()+'/session',{headers:this.headers(),signal:AbortSignal.timeout(800)});
+let svcGen:number|undefined,svcResumable=false;try{const pr=await fetch(this.base()+'/session',{headers:this.headers(),});
   if(pr.ok){const pj:any=await pr.json();const me=Array.isArray(pj?.sessions)?pj.sessions.find((x:any)=>x.session===sid):undefined;if(me&&me.gen!==undefined)svcGen=Number(me.gen);if(me&&me.resumed)svcResumable=true;if(Array.isArray(pj?.resumable)&&pj.resumable.includes(sid))svcResumable=true}}catch{}
 const storedGen=this.gen.get(sid)??-1;
 if(svcGen!==undefined)this.gen.set(sid,svcGen);
@@ -86,8 +86,7 @@ catch(e){this.done.set(fin(),{content:'',error:{message:'rpc_service: '+String((
 toolCall(name:string,args:unknown,sessionID?:string){return new Promise<string>((resolve,reject)=>{
 const tc={id:'call_'+crypto.randomUUID().replace(/-/g,'').slice(0,12),type:'function',function:{name,arguments:JSON.stringify(args)}};
 const key=sessionID||'';const b=this.sb(key);if(!b.batch.length)b.batchT=Date.now();b.batch.push(tc);if(sessionID)this.pendingSid.set(tc.id,sessionID);
-const t=setTimeout(()=>{this.pending.delete(tc.id);this.pendingSid.delete(tc.id);const e=this.batches.get(key);if(e)e.batch=e.batch.filter((x:any)=>x.id!==tc.id);reject(new Error('tool_call_timeout: '+name))},300000);t.unref();
-this.pending.set(tc.id,{resolve:(s:string)=>{clearTimeout(t);resolve(s)},sid:key,tcId:tc.id})})}
+this.pending.set(tc.id,{resolve:(s:string)=>{resolve(s)},sid:key,tcId:tc.id})})}
 setExpected(n:number){this.expected=n}
 poll(rid:string){const sid=this.ridSid.get(this.finalRid(rid))||this.ridSid.get(rid)||'';const bucket=this.batches.get(sid);if(bucket&&bucket.batch.length){const b=bucket.batch.splice(0);this.expected=0;if(!bucket.batch.length)this.batches.delete(sid);return{content:'',tool_calls:b}}
 const fin=this.finalRid(rid);const v=this.done.get(fin)||this.done.get(rid);if(v){this.done.delete(fin);this.done.delete(rid);this.drop(rid);return v}return null}

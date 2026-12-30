@@ -3,7 +3,6 @@ export const HOME=process.env.AGENTLINE_HOME||path.join(os.homedir(),'workspace/
 export const QUEUE=process.env.AGENTLINE_QUEUE||path.join(HOME,'queue');
 export const TOKEN=process.env.AGENTLINE_TOKEN||'';
 export const MODEL=process.env.AGENTLINE_MODEL||'agentline-1';
-export const TIMEOUT=+(process.env.AGENTLINE_TIMEOUT||600);
 export const PORT=+(process.env.AGENTLINE_PORT||9400);
 export const PLATFORM_TOKENS=+(process.env.AGENTLINE_PLATFORM_TOKENS||90000);
 export const LOGF=path.join(HOME,`agentline-${PORT}.jsonl`);
