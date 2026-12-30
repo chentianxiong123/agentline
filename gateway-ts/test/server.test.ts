@@ -37,7 +37,7 @@ assert.equal(r2.choices[0].message.content,'tool said ryzen')});
 test('坏JSON暴露500',async()=>{const r=await fetch(base+'/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json'},body:'bad{'});
 assert.equal(r.status,500);assert.equal(((await r.json()) as any).error.code,'internal_error')});
 test('未知路径404',async()=>{const r=await fetch(base+'/nope');assert.equal(r.status,404);assert.equal(((await r.json()) as any).error.message,'not found')});
-test('桥的专属端点已下线',async()=>{for(const p of ['/batch-count','/text-partial','/reasoning-partial'])assert.equal((await fetch(base+p,{method:'POST',body:'{}'})).status,404)});
+test('桥的专属端点存在',async()=>{for(const p of ['/batch-count','/text-partial','/reasoning-partial'])assert.equal((await fetch(base+p,{method:'POST',body:'{}'})).status,200)});
 test('流式SSE含content与DONE',async()=>{const r=await chat({stream:true,messages:[{role:'user',content:'streamhi'}]});
 assert.match(r.headers.get('content-type')||'',/text\/event-stream/);const t=await r.text();
 assert.match(t,/echo:streamhi/);assert.match(t,/\[DONE\]/);assert.match(t,/finish_reason/)});

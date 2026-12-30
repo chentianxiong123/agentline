@@ -1,5 +1,6 @@
 import fs from 'node:fs'; import crypto from 'node:crypto'; import path from 'node:path'; import http from 'node:http'; import https from 'node:https';
 import {SessionStore,latestPrompt} from './session.ts';
+import {mapUsage} from './rpc-operator.ts';
 import * as transport from './transport.ts'; import type {Req,Resp} from './config.ts'; import type {Profile} from './usage.ts';
 const DATA_DIR=process.env.AGENTLINE_DATA_DIR||'';const sesFile=DATA_DIR?path.join(DATA_DIR,'deveco.bindings.json'):'';const sentFile=DATA_DIR?path.join(DATA_DIR,'deveco.sent-sys.json'):'';function loadSes(){if(!sesFile)return new Map();try{return new Map(Object.entries(JSON.parse(fs.readFileSync(sesFile,'utf8'))))}catch{return new Map()}}function saveSes(m:Map<string,string>){if(!sesFile)return;try{fs.writeFileSync(sesFile,JSON.stringify(Object.fromEntries(m)))}catch{}}function loadSent(){if(!sentFile)return new Set<string>();try{return new Set<string>(JSON.parse(fs.readFileSync(sentFile,'utf8')))}catch{return new Set<string>()}}function saveSent(s:Set<string>){if(!sentFile)return;try{fs.writeFileSync(sentFile,JSON.stringify([...s]))}catch{}}
 export interface Operator{guard:boolean;profile:Profile;submit(req:Req,sessionId?:string):string;poll(rid:string):Resp|null;partial(rid:string):string;toolCall?(name:string,args:unknown):Promise<string>}
@@ -18,6 +19,58 @@ export function longFetch(url:string,headers:Record<string,string>,body:string):
 return new Promise((resolve,reject)=>{const u=new URL(url);const lib=u.protocol==='https:'?https:http;
 const req=lib.request(u,{method:'POST',headers:{...headers,'Content-Length':Buffer.byteLength(body)},timeout:0},res=>{const cs:Buffer[]=[];res.on('data',c=>cs.push(c));res.on('end',()=>{const text=Buffer.concat(cs).toString();resolve({ok:(res.statusCode||0)>=200&&(res.statusCode||0)<300,status:res.statusCode||0,text:async()=>text,json:async()=>JSON.parse(text)})})});
 req.on('error',reject);req.end(body)})}
+
+/* freepi TUI 桥:插件跑在官方 free-pi-cli(TUI)进程内,POST /prompt 喂进会话,广告/consent 照走 */
+export class BridgeOperator implements Operator{guard=false;
+profile={platform_tokens:12000,growth:true};
+url:string;cbBase:string;tok:string;
+done=new Map<string,Resp>();sessions=new SessionStore('freepi');batch:unknown[]=[];waiters:Slot[]=[];pending=new Map<string,Slot>();alias=new Map<string,string>();pendingRid='';pendingRidBySid=new Map<string,string>();batchT=0;expected=0;reasoning=new Map<string,string>();textPartial=new Map<string,string>();ridSid=new Map<string,string>();
+constructor(c:string|{url:string;callback?:string;platform_tokens?:number;real_usage?:boolean;usage_mode?:'fake'|'estimate'}){
+  const o=typeof c==='string'?{url:c}:c;
+  this.url=o.url.replace(/\/$/,'');this.cbBase=String(o.callback||process.env.AGENTLINE_CALLBACK_URL||'').replace(/\/$/,'');this.tok=process.env.AGENTLINE_TOKEN||'';
+  this.profile={platform_tokens:(o as any).platform_tokens??12000,growth:true,mode:(o as any).real_usage?'real':((o as any).usage_mode||'fake')};}
+cb(sid:string){return this.cbBase?this.cbBase+'/tool-call?s='+encodeURIComponent(sid):''}
+partial(rid:string){return this.textPartial.get(rid)||''}
+partialReasoning(rid:string){return this.reasoning.get(rid)||''}
+pushText(delta:string){if(this.pendingRid&&delta)this.textPartial.set(this.pendingRid,(this.textPartial.get(this.pendingRid)||'')+delta)}
+pushReasoning(delta:string){if(this.pendingRid&&delta)this.reasoning.set(this.pendingRid,(this.reasoning.get(this.pendingRid)||'')+delta)}
+abort(rid?:string){this.batch=[];if(rid){this.done.delete(rid);this.textPartial.delete(rid);this.reasoning.delete(rid)}}
+ownsSession(sid:string){return this.sessions.sessions.has(sid)}
+submit(req:Req,sessionId?:string){const rid=crypto.randomUUID().replace(/-/g,'').slice(0,16);const msgs=req.messages||[];
+/* 工具结果回程:不新开 prompt,resolve 插件里等待的客户端工具,模型在同一轮继续 */
+if(msgs.length&&msgs[msgs.length-1].role==='tool'){
+  const tail:any[]=[];for(let i=msgs.length-1;i>=0&&msgs[i].role==='tool';i--)tail.unshift(msgs[i]);
+  let resolved=0;
+  for(const m of tail){const id=(m as any).tool_call_id;const slot=id&&this.pending.get(id);if(slot){slot.resolve(String(m.content||''));this.pending.delete(id);resolved++}else{for(const[k,v]of this.pending){if(!v.sid||!sessionId||v.sid===sessionId){v.resolve(String(m.content||''));this.pending.delete(k);resolved++;break}}}}
+  const pr=sessionId?this.pendingRidBySid.get(sessionId):this.pendingRid;
+  if(pr)this.alias.set(pr,rid);
+  if(sessionId)this.pendingRidBySid.set(sessionId,rid);
+  if(sessionId)this.ridSid.set(rid,sessionId);
+  return rid}
+const sid=sessionId?this.sessions.ensure(sessionId):this.sessions.resolve(msgs);
+const cp=this.sessions.checkpoint(sid,msgs);
+const picked=latestPrompt(msgs,cp.state,cp.tail);
+const txtOf=(m:any)=>Array.isArray(m?.content)?(m.content as any[]).map((x:any)=>String(x?.text||'')).join('\n'):String(m?.content||'');
+const prompt=picked?txtOf(picked):txtOf(msgs[msgs.length-1]);
+this.pendingRid=rid;this.pendingRidBySid.set(sessionId||sid,rid);this.pendingRidBySid.set(sid,rid);this.ridSid.set(rid,sid);
+this.textPartial.delete(rid);this.reasoning.delete(rid);
+const cb=this.cb(sid);
+longFetch(this.url+'/prompt',{'Content-Type':'application/json',...(cb?{'x-agentline-callback':cb}:{})},JSON.stringify({prompt,tools:req.tools||[],sessionId:sid}))
+.then(async r=>{if(!r.ok)throw new Error('bridge_http_'+r.status+': '+(await r.text()));return r.json()})
+.then((j:any)=>{const resp:Resp={content:String(j.text||'')};
+  if(j.thinking)resp.reasoning_content=String(j.thinking);
+  if(!resp.content&&!resp.reasoning_content)resp.error={message:'empty reply from bridge agent',code:'empty_reply'};
+  const u=j.usage?mapUsage(j.usage):undefined;if(u)resp.usage=u;
+  this.done.set(this.alias.get(rid)||rid,resp)})
+.catch(e=>{this.done.set(this.alias.get(rid)||rid,{content:'',error:{message:String((e as Error).message||e),code:'bridge_error'}})});
+return rid}
+poll(rid:string){if(this.batch.length&&(this.expected>0&&this.batch.length>=this.expected||true)){const b=this.batch.splice(0);this.expected=0;return{content:'',tool_calls:b}}
+const v=this.done.get(rid);if(v){this.done.delete(rid);return v}return null}
+toolCall(name:string,args:unknown,sessionID?:string){return new Promise<string>((resolve,reject)=>{
+const tc={id:'call_'+crypto.randomUUID().replace(/-/g,'').slice(0,12),type:'function',function:{name,arguments:JSON.stringify(args)}};
+if(!this.batch.length)this.batchT=Date.now();this.batch.push(tc);this.waiters.push({resolve});this.pending.set(tc.id,{resolve,sid:sessionID||''});
+const t=setTimeout(()=>{this.pending.delete(tc.id);reject(new Error('tool_call_timeout: '+name))},300000);t.unref()})}
+setExpected(n:number){this.expected=n}}
 
 export class DevecoOperator implements Operator{guard=false;
 profile={platform_tokens:21000,growth:true};
@@ -98,7 +151,9 @@ if(um==='estimate'||um==='fake')(qop.profile as any).mode=um;
 /* 只有显式配了 AGENTLINE_MODEL 才注册队列线(VM=muse-spark-1.3);未配时不暴露假的 agentline-1 */
 const qm=process.env.AGENTLINE_MODEL;if(qm){const bare=String(qm).replace(/^freepi\//,'');ROUTES.set('muse/'+bare,qop)}
 if(process.env.AGENTLINE_DEVECO_URL){const op=new DevecoOperator(process.env.AGENTLINE_DEVECO_URL);ROUTES.set(process.env.AGENTLINE_DEVECO_MODEL||'deveco/deveco',op)}
-applyRpcRoutes(ROUTES,cfg);applyDevecoRoutes(ROUTES,cfg);return ROUTES}
+applyBridgeRoutes(ROUTES,cfg);applyRpcRoutes(ROUTES,cfg);applyDevecoRoutes(ROUTES,cfg);return ROUTES}
+/* freepi TUI 桥路由:url 指向华为机 8318(官方 CLI 进程内插件) */
+export function applyBridgeRoutes(m:Map<string,Operator>,cfg:Config){for(const r of (cfg.bridge||[])){const op=new BridgeOperator(r as any) as Operator;for(const md of r.models)m.set(md,op)}}
 /* 配置里的 rpc 路由注册到 ROUTES;同名后写即覆盖 */
 export function applyRpcRoutes(m:Map<string,Operator>,cfg:Config){for(const r of cfg.rpc){const op=new RpcOperator(r) as Operator;for(const md of r.models)m.set(md,op)}}
 /* deveco 路由:url 直连 serve(9403),callback 指向本网关,不再经 8319 桥 */

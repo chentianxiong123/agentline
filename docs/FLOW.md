@@ -1,7 +1,7 @@
 # 交流逻辑
 
 ## freepi / freebuff 链路
-pi 发 OpenAI 协议 -> new-api -> meilan 9400 网关 -> 增量新消息 -> 华为 9402/9404 RPC 服务 -> 注入对应会话。
+pi 发 OpenAI 协议 -> new-api -> meilan 9400 网关 -> 增量新消息 -> 华为 8318 freepi TUI 桥 / 9403 deveco -> 注入对应会话。
 回复经网关拼 OpenAI 协议回 pi。
 
 ## 工具回环

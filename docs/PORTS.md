@@ -6,7 +6,7 @@
 |---|---|---|---|
 | 9400 | **网关进程**（增量剥离 + 会话黏性 + 路由，唯一） | meilan | `node src/server.ts`（start-gw.sh） |
 | 9401 | **插件服务进程**·muse（队列 + 接线员） | VM 192.168.123.100 | `wait-req`/`agent-answer`（supervisor 巡检） |
-| 9402 | **插件服务进程**·freepi（free-pi-cli 进程池） | 华为 192.168.31.253 | `node service.mjs`（/root/agentline-rpc） |
+| 8318 | **freepi TUI 桥**（官方 free-pi-cli TUI 进程内插件） | 华为 192.168.31.253 | tmux 里的 `free-pi-cli` |
 | 9403 | **插件服务进程**·deveco | 华为（`0.0.0.0` + Basic 认证） | `deveco serve --port=9403 --hostname=0.0.0.0` + `DEVECO_SERVER_USERNAME/PASSWORD` |
 | 9404 | **插件服务进程**·freebuff（实验，待登录上线） | 华为 | 复用 `service.mjs` + `service.config.json`，CLI 为 fork `/root/freebuff-fork/freebuff --rpc` |
 

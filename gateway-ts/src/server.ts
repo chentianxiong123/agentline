@@ -22,6 +22,9 @@ const op=qsid?ops.find(o=>typeof (o as any).ownsSession==='function'&&(o as any)
   catch(e){log('tool-call-error',{qsid,ms:Date.now()-t0,error:String((e as Error).message||e)},'error');return json(res,502,{error:{message:String((e as Error).message||e)}})}}
 log('tool-call-miss',{qsid,hasOp:!!op,hasToolCall:!!(op as any)?.toolCall,path:p},'warn');
 return json(res,404,{error:{message:'no operator with toolCall'}})}
+if(req.method==='POST'&&p==='/text-partial'){const b=await body(req);for(const op of new Set(operators.ROUTES.values()))if(op instanceof operators.BridgeOperator)(op as any).pushText(String(b.delta||''));return json(res,200,{ok:true})}
+if(req.method==='POST'&&p==='/reasoning-partial'){const b=await body(req);for(const op of new Set(operators.ROUTES.values()))if(op instanceof operators.BridgeOperator)(op as any).pushReasoning(String(b.delta||''));return json(res,200,{ok:true})}
+if(req.method==='POST'&&p==='/batch-count'){const b=await body(req);for(const op of new Set(operators.ROUTES.values()))if(op instanceof operators.BridgeOperator)(op as any).setExpected(+b.count||0);return json(res,200,{ok:true})}
 if(req.method!=='POST'||!(p==='/v1/chat/completions'||p==='/chat/completions'))return json(res,404,{error:{message:'not found'}});
 if(!auth(req))return json(res,401,{error:{message:'unauthorized'}});
 const r=await body(req) as Req;

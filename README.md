@@ -11,7 +11,7 @@ agent 用自己的正常通道工作，不碰任何上游凭证，区别于 CPA/
 ```
 pi ──OpenAI 协议──▶ new-api(渠道24) ──▶ 网关进程(meilan:9400:增量剥离/会话黏性/按 model 路由)
   ├─ muse 线 ──▶ 插件服务进程(VM:9401,文件队列+接线员 wait-req/agent-answer)
-  ├─ freepi 线 ──▶ 插件服务进程(华为:9402,管 free-pi-cli 池,FREEPI_RPC=1;插件在 CLI 内代理客户端工具)
+  ├─ freepi 线 ──▶ freepi TUI 桥(华为:8318,插件跑在官方 free-pi-cli TUI 进程内;广告照走)
   ├─ deveco 线 ──▶ 插件服务进程(华为:9403 deveco serve,0.0.0.0+Basic;插件自带回调路由)
   └─ freebuff 线 ──▶ 插件服务进程(华为:9404,复用 freepi service + Freebuff fork --rpc)
 各平台独立文档:operators/muse-queue|freepi-rpc|deveco-bridge|freebuff-rpc/README.md;术语 docs/TERMS.md;端口 docs/PORTS.md;插件服务 API docs/RPC-SERVICE-API.md;总部署 docs/SKILL-DEPLOY.md;字段透传矩阵 docs/PASSTHROUGH.md;待办 docs/TODO.md;测试 docs/TESTING.md;muse 长会话降智 docs/MUSE-LONG-SESSION.md

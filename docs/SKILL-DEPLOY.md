@@ -1,7 +1,7 @@
 # AgentLine 总部署(给 AI)
 
 拓扑：pi -> new-api(渠道24) -> **网关进程(meilan 9400)**；网关按 model 分发：
-- freepi：网关内 RpcOperator --HTTP/SSE--> 华为机 **插件服务进程 9402**（service.mjs 管 free-pi-cli 池，`FREEPI_RPC=1`，插件在 RPC 进程内代理客户端工具）
+- freepi：网关内 BridgeOperator --> 华为机 **TUI 桥 8318**（插件 `~/.pi/extensions/agentline-bridge.js` 跑在官方 free-pi-cli TUI 进程内，tmux 后台；广告照走）
 - deveco：网关内 DevecoOperator -> 华为机 **插件服务进程 9403**（deveco serve，0.0.0.0+Basic，插件在 serve 内）
 - freebuff（实验）：网关内 RpcOperator -> 华为机 **插件服务进程 9404**（复用 service.mjs + Freebuff fork `--rpc`；待登录/路由）
 - 其余按 model 转发 muse：VM **插件服务进程 9401**（文件队列 + 接线员）
@@ -16,5 +16,5 @@
 - 用量：freepi/deveco `real_usage:true` 真实 token；muse 走估算（platform+growth+rounds+抖动），见 docs/USAGE.md
 - 工具回调：freepi/freebuff 由网关 `/agentline-setup` 注入 callback；deveco 随消息 `[agentline-callback]` 标记由插件按 session 记住；不写死地址
 - 在线模型：`muse/muse-spark-1.3`、`deveco/DeepSeek-V4.1-Flash-1214`（大写）、freepi 只上 3 个免费无限模型（`freepi/particle`、`freepi/deepseek-v4.1-flash`、`freepi/glm-5.3-flash`，同 session 可按请求切模型；其余 free/premium 不暴露）；按 model 路由，不留别名；不同线之间切换开新 session
-- 端口：3000 new-api / **9400 网关** / 9401 muse(VM) / 9402 freepi / 9403 deveco / 9404 freebuff(实验)
+- 端口：3000 new-api / **9400 网关** / 9401 muse(VM) / 8318 freepi TUI 桥(华为) / 9403 deveco / 9404 freebuff(实验)
 - 账本命名统一 `<line>.<kind>.json`（`AGENTLINE_DATA_DIR=/opt/agentline-gateway`）：`<line>.sessions.json`（checkpoint）、`deveco.bindings.json`（sid→deveco 会话）、`deveco.sent-sys.json`、`muse.growth*.json`（HOME）、`muse.tools.json`（VM HOME）；不要再用 `seen.json`/`.rpc`/`.deveco` 这类旧名
