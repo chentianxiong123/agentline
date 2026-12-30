@@ -49,7 +49,9 @@ orphan=true}
 const sid=sessionId?this.sessions.ensure(sessionId):this.sessions.resolve(msgs);
 const cp=this.sessions.checkpoint(sid,msgs);
 const picked=latestPrompt(msgs,cp.state,cp.tail);
-const prompt=orphan?'继续':(picked?this.promptOf([picked]):this.promptOf([msgs[msgs.length-1]]));
+/* 孤儿工具结果:没有 pending 可交,就把工具结果本身作为续聊内容发给下游(下游自己会话里也已有这份结果) */
+const orphanPrompt=this.promptOf(msgs.filter(m=>m.role==='tool').slice(-8).map(m=>({content:'[tool result]\n'+(this.promptOf([m])||'')})));
+const prompt=orphan?(orphanPrompt||'继续'):(picked?this.promptOf([picked]):this.promptOf([msgs[msgs.length-1]]));
 this.curRid.set(sid,rid);if(sessionId)this.curRid.set(sessionId,rid);this.ridSid.set(rid,sid);this.textPartial.delete(rid);this.reasoning.delete(rid);
 const lvl=String((req as any).reasoning_effort||(req as any).reasoning?.effort||(req as any).thinking_level||'');
 const model=this.hostModel(req.model);this.ctx.set(rid,{sid,msgs,prompt,lvl,model,req});this.run(sid,rid);return rid}

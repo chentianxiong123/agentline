@@ -46,7 +46,8 @@ const pr=sessionId?this.pendingRidBySid.get(sessionId):this.pendingRid;if(pr&&!t
 if(resolved)return rid;
 /* 孤儿工具结果(上一轮出错后客户端重试/网关重启):没有 pending 可交,按普通续聊让模型基于已有会话继续 */
 orphan=true}
-const sid=sessionId?this.sessions.ensure(sessionId):this.sessions.resolve(msgs);const cp=this.sessions.checkpoint(sid,msgs);const picked:any=latestPrompt(msgs,cp.state,cp.tail);const textOf=(m:any)=>Array.isArray(m?.content)?(m.content as any[]).map((x:any)=>String(x?.text||'')).join('\n'):String(m?.content||'');const prompt=orphan?'继续':(picked?textOf(picked):(()=>{const last=msgs[msgs.length-1]?.content;return Array.isArray(last)?last.map((x:any)=>String(x?.text||'')).join('\n'):String(last||'')})());
+const sid=sessionId?this.sessions.ensure(sessionId):this.sessions.resolve(msgs);const cp=this.sessions.checkpoint(sid,msgs);const picked:any=latestPrompt(msgs,cp.state,cp.tail);const textOf=(m:any)=>Array.isArray(m?.content)?(m.content as any[]).map((x:any)=>String(x?.text||'')).join('\n'):String(m?.content||'');const orphanPrompt=msgs.filter(m=>m.role==='tool').slice(-8).map(m=>'[tool result]\n'+textOf(m)).join('\n');
+const prompt=orphan?(orphanPrompt||'继续'):(picked?textOf(picked):(()=>{const last=msgs[msgs.length-1]?.content;return Array.isArray(last)?last.map((x:any)=>String(x?.text||'')).join('\n'):String(last||'')})());
 const prev=this.activeBySid.get(sid);if(prev&&prev!==rid)this.abort(prev);
 this.pendingRid=rid;this.pendingRidBySid.set(sessionId||sid,rid);this.pendingRidBySid.set(sid,rid);this.ridSid.set(rid,sid);this.activeBySid.set(sid,rid);
 (async()=>{if(this.aborted.has(rid))return;

@@ -53,6 +53,6 @@ test('孤儿工具结果(重试/重启后)不报错,按续聊处理',async()=>{
   const r=op.poll(rid);
   assert.ok(r&&!r.error,'孤儿工具结果不该直接报错');
   assert.equal(r!.content,'接着做');
-  assert.equal(lastPrompt,'继续','应把续聊 prompt 发给服务');
+  assert.match(lastPrompt,/\[tool result\]\nok/,'应把工具结果本身发给服务');
   srv.closeAllConnections?.();srv.close();
 });
