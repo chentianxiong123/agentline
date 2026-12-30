@@ -41,7 +41,7 @@
     "jitter": 0.15,
     "jitter_prompt": 0.02
   },
-  "log_level": "warn",
+  "log_level": "info",
   "log_max_mb": 5,
   "max_body_mb": 128
 }

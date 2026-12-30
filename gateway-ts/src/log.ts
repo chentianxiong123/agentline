@@ -1,6 +1,6 @@
 import fs from 'node:fs'; import {LOGF,loadConfig,type LogLevel} from './config.ts';
 /* JSONL 事件日志:按端口分文件(agentline-<port>.jsonl)，超 log_max_mb(默认5MB)轮转成 .1。
-   等级由 agentline.config.json 的 log_level 控制: debug < info < warn < error < off（默认 info，线上 quiet 用 warn）。
+   等级由 agentline.config.json 的 log_level 控制: debug < info < warn < error < off（默认 info，线上也用 info）。
    事件等级: debug=逐次工具/image 细节; info=req/resp/compaction; warn=可疑调用; error=失败/超时。 */
 const LV:Record<LogLevel,number>={debug:10,info:20,warn:30,error:40,off:99};
 let n=0;

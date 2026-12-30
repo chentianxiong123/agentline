@@ -56,7 +56,7 @@ echo '[{...},{...}]' | node gateway-ts/src/agent-answer.ts toolcalls <id>
 `AGENTLINE_TIMEOUT`、`AGENTLINE_PLATFORM_TOKENS`、`AGENTLINE_DATA_DIR`（网关账本目录，
 文件统一 `<line>.<kind>.json`，如 `muse.sessions.json` / `freepi.sessions.json` / `deveco.sessions.json`）。
 
-日志：`agentline.config.json` 的 `log_level` 可选 `debug|info|warn|error|off`（默认 `info`；线上用 `warn` 只记警告/错误），
+日志：`agentline.config.json` 的 `log_level` 可选 `debug|info|warn|error|off`（默认 `info`，线上也用 `info`：req/resp/tool-call 都记，方便抓问题），
 `log_max_mb` 控制单文件上限（默认 5MB 轮转 `.1`）；事件分级：`req/resp/compaction` info，工具/图片细节 debug，缺 header/拒绝 warn，失败/超时 error。
 
 ## 已知限制
