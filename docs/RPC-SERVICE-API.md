@@ -11,7 +11,7 @@
 
 | 方法 路径 | 说明 |
 |---|---|
-| `GET /session` | `{slots, sessions:[{session,gen,pid,busy,idle_ms,tools,thinking,model}]}` |
+| `GET /session` | `{slots, sessions:[{session,gen,pid,busy,idle_ms,tools,thinking,model,resumed}], resumable:[sid...]}` |
 | `POST /session {session?}` | 建会话（不给 id 自动生成）→ `{session,gen,pid}` |
 | `GET /session/:id` | 详情 + CLI `get_state` |
 | `DELETE /session/:id` | 释放（关 stdin）→ 槽位立即回收 |
@@ -54,6 +54,12 @@ data: {"type":"session.exit","session":"x","reason":"close|cli-exit","seq":47}
   发 `get_available_models` 找 provider + `set_model`，成功后再投递 prompt；未知模型回 400，不新建进程
 - `gen`：网关上次收到的会话代号；和服务 `gen` 不一致（进程被回收重拉）→ 服务改用 `history`
 - `messages` 也可代替 `prompt`（取最后一条 user 内容）
+
+## 会话恢复（`resume_flag`）
+`service.config.json` 配了 `resume_flag`（如 `--session`）时：服务记住每个网关 session 的 pi 会话
+（`get_state` 的 `sessionId`/`sessionFile`，落盘 `pi-sessions.json`）；CLI 进程被回收后重拉时带
+`--session <pi 会话 id>` 恢复原对话，**不再重放 history 文本**。`GET /session` 的 `resumable` 列出可恢复的
+session；live 会话带 `resumed: true`。会话文件不存在时回退为新会话（网关仍发 history）。
 
 ## 错误
 

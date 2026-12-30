@@ -145,16 +145,17 @@ const j:any=await r.json();assert.equal(j.usage.prompt_tokens,17,'input10+cacheR
 
 /* ---- 会话生命周期:忙/中止/崩溃 ---- */
 const TOOLHOLD='TOOLCALL:bash:{"command":"sleep 1"}';
+async function waitBusy(sid:string){for(let i=0;i<60;i++){const st:any=await (await S('/session')).json();const me=(st.sessions||[]).find((x:any)=>x.session===sid);if(me&&me.busy)return;await new Promise(r=>setTimeout(r,50))}}
 test('同一会话第二轮 -> 429 busy',async()=>{/* 走网关:工具回调才会被认领,第一轮才能真的挂住 */
 const first=await post('busy1',{messages:[{role:'user',content:TOOLHOLD}]});
-await new Promise(r=>setTimeout(r,150));
+await waitBusy('busy1');
 const second=await S('/session/busy1/prompt',{method:'POST',body:JSON.stringify({prompt:'again'})});
 assert.equal(second.status,429);assert.match(await second.text(),/busy/);
 await S('/session/busy1/abort',{method:'POST'});await first.text().catch(()=>{})});
 test('abort 释放挂住的会话(之后可继续问)',async()=>{
 /* 第一轮拿到 tool_calls 后 CLI 挂在工具回调上,此时会话是 busy */
 await post('ab2',{messages:[{role:'user',content:TOOLHOLD}]});
-await new Promise(x=>setTimeout(x,150));
+await waitBusy('ab2');
 assert.equal((await S('/session/ab2/prompt',{method:'POST',body:JSON.stringify({prompt:'again'})})).status,429,'挂住时应 busy');
 await S('/session/ab2/abort',{method:'POST'});
 await new Promise(x=>setTimeout(x,200));

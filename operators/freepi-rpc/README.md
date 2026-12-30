@@ -31,6 +31,11 @@ pi → new-api → meilan 9400 网关进程(RpcOperator) ──HTTP/SSE──▶
 服务给每 session 一个 `gen`（每次拉起新进程 +1）。网关带自己的 `gen` 和整段 `history`：
 `gen` 对不上说明服务换过进程 → 服务用 `history` 当 prompt，否则只用增量 `prompt`。
 
+## 会话恢复（resume_flag）
+`resume_flag: "--session"`：服务用 `get_state` 记住每个网关 session 的 pi 会话 id/文件（`pi-sessions.json`），
+CLI 进程被回收后重拉时带 `--session <pi 会话 id>` **直接续聊**，网关也不发 history 文本；
+会话文件没了就回退新会话（网关发 history）。不配 `resume_flag` = 旧行为（每次新 pi 会话 + 重放 history）。
+
 ## 按请求切模型
 网关把请求 `model` 映射成宿主模型 id（默认去掉 `freepi/`，旧名在 `rpc[].model_map` 配）随 prompt 传给服务；
 服务发现与当前会话模型不同，先在原 CLI 进程里 `get_available_models` 找 provider + `set_model`，再投递 prompt；
@@ -44,7 +49,7 @@ setsid nohup /root/agentline-rpc/supervisor.sh >> /tmp/agentline-rpc-sup.log 2>&
 # 服务 9402；supervisor 30s 巡检
 ```
 - 网关 `gateway-ts/agentline.config.json`：`rpc[] {models:["freepi/deepseek-v4.1-flash-1214","freepi/glm-5.3-flash","freepi/particle"], model_map:{"freepi/deepseek-v4.1-flash-1214":"deepseek-v4.1-flash"}, url:"http://192.168.31.253:9402", callback:"http://192.168.31.213:9400/tool-call", platform_tokens:12000, real_usage:true}`
-- 华为机 `operators/freepi-rpc/service.config.json`：`{port:9402, max_sessions:4, idle_min:10, cli:"free-pi-cli", model:"deepseek-v4.1-flash", cwd:"/root", token:"123456"}`（可选 `provider`，默认 `free-pi`）
+- 华为机 `operators/freepi-rpc/service.config.json`：`{port:9402, max_sessions:4, idle_min:10, cli:"free-pi-cli", model:"deepseek-v4.1-flash", cwd:"/root", token:"123456", resume_flag:"--session"}`（可选 `provider`，默认 `free-pi`；`resume_flag` 配了才用 pi 会话恢复，见下）
 - 插件 `operators/freepi-rpc/plugin/agentline.js` 部署到华为机 `~/.pi/extensions/agentline.js`
 
 ## 工具回环（RPC 模式，插件在进程内）

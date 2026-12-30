@@ -22,6 +22,7 @@ async function run(id, message, images) {
     } catch (e) { result = 'ERR:' + e.message; }
     reply = '工具返回=' + result;
   } else if (/SHOWMODEL/.test(message)) reply = 'MODEL:' + model;
+  else if (/SHOWARGS/.test(message)) reply = 'ARGS:' + JSON.stringify(process.argv.slice(2));
   else reply = 'ECHO:' + message + (images?.length ? '|IMG' + images.length : '') + (level ? '|LVL:' + level : '');
   text(reply);
   out({ type: 'message_end', message: { role: 'assistant', usage: { input: 10, output: 3, cacheRead: 5, cacheWrite: 2, reasoning: 1, totalTokens: 21 } } });

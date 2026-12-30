@@ -26,6 +26,14 @@ const CLI_ARGS = CFG.cli_args || ['--model', DEFAULT_MODEL];
 const PROVIDER = String(CFG.provider || 'free-pi');
 const CWD = CFG.cwd || '/root';
 const TOKEN = CFG.token || '';
+/* 会话恢复:配了 resume_flag(如 "--session")就在重拉 CLI 时带上次的 pi 会话 id,直接续聊,不再重放 history 文本。
+   不配 = 旧行为(每次全新 pi 会话,网关重放 history)。 */
+const RESUME_FLAG = CFG.resume_flag || '';
+const SESF = CFG.sessions_file || path.join(path.dirname(CFGF), 'pi-sessions.json');
+const piSessions = (() => { try { const o = JSON.parse(fs.readFileSync(SESF, 'utf8')); return (o && typeof o === 'object') ? o : {}; } catch { return {}; } })();
+const savePiSessions = () => { try { fs.mkdirSync(path.dirname(SESF), { recursive: true }); fs.writeFileSync(SESF, JSON.stringify(piSessions)); } catch {} };
+/* 这个网关 session 现在能不能恢复:有记录、id 和会话文件都在、文件还存在 */
+const resumable = (sid) => { const r = piSessions[sid]; return !!(RESUME_FLAG && r && r.id && r.file && fs.existsSync(r.file)); };
 const started = Date.now();
 const sessions = new Map();
 const subs = new Set();   // GET /event 的订阅者
@@ -40,19 +48,20 @@ function emit(obj) {
 const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
 const json = (res, code, o) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
 
-function cliArgsFor(model) {
+function cliArgsFor(model, resumeId) {
   const want = model || DEFAULT_MODEL;
+  let a;
   if (Array.isArray(CFG.cli_args)) {
-    const a = [...CFG.cli_args];
+    a = [...CFG.cli_args];
     const i = a.indexOf('--model');
     if (i >= 0 && i + 1 < a.length) a[i + 1] = want;
     else a.push('--model', want);
-    return a;
-  }
-  return ['--model', want];
+  } else a = ['--model', want];
+  if (resumeId) a.push(RESUME_FLAG, resumeId);
+  return a;
 }
-function spawnCli(s, initialModel) {
-  const p = spawn(CLI, cliArgsFor(initialModel), { cwd: CWD, stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, FREEPI_RPC: '1', FREEPI_NO_LOOP_GUARD: '1', ...((CFG.env && typeof CFG.env === 'object') ? CFG.env : {}), ...(TOKEN ? { AGENTLINE_TOKEN: TOKEN } : {}) } });
+function spawnCli(s, initialModel, resumeId) {
+  const p = spawn(CLI, cliArgsFor(initialModel, resumeId), { cwd: CWD, stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, FREEPI_RPC: '1', FREEPI_NO_LOOP_GUARD: '1', ...((CFG.env && typeof CFG.env === 'object') ? CFG.env : {}), ...(TOKEN ? { AGENTLINE_TOKEN: TOKEN } : {}) } });
   p.stderr.on('data', d => log('cli-stderr', s.sid, String(d).slice(0, 160)));
   p.stdout.on('data', d => {
     s.buf += d; let i;
@@ -63,8 +72,20 @@ function spawnCli(s, initialModel) {
     }
   });
   p.on('close', () => { if (sessions.get(s.sid) !== s) return; /* 会话已被替换,别误删新会话 */
-    log('cli-exit', s.sid); emit({ type: 'session.exit', session: s.sid, reason: 'cli-exit' }); if (s.req) finish(s, { error: 'cli exited' }); sessions.delete(s.sid); });
+    log('cli-exit', s.sid); emit({ type: 'session.exit', session: s.sid, reason: 'cli-exit' });
+    for (const [, w] of [...s.pending]) { try { w.reject(new Error('cli exited')) } catch {} }
+    s.pending.clear();
+    if (s.req) finish(s, { error: 'cli exited' }); sessions.delete(s.sid); });
   return p;
+}
+/* 捕获 pi 自己的会话 id / 会话文件(重拉时用 --session 续),并同步实际模型(恢复的会话里模型可能跟启动参数不一样) */
+function capturePiSession(s) {
+  if (!RESUME_FLAG) return;
+  rpc(s, { type: 'get_state' }, 120000).then(d => {
+    if (!d) return;
+    if (d.sessionId && d.sessionFile) { piSessions[s.sid] = { id: String(d.sessionId), file: String(d.sessionFile) }; savePiSessions(); }
+    if (d.model && d.model.id) s.model = String(d.model.id);
+  }).catch(() => {});
 }
 function ensure(sid, initialModel) {
   const cur = sessions.get(sid);
@@ -76,11 +97,12 @@ function ensure(sid, initialModel) {
     log('evict', victim.sid); close(victim.sid);
   }
   const prev = sessions.get(sid);
-  const s = { sid, proc: null, buf: '', toolsKey: '', systemKey: '', thinking: '', model: initialModel || DEFAULT_MODEL, busy: false, timer: null, lastUsed: Date.now(), req: null, /* gen 跨进程也必须单调递增(重启后不能回到 1),否则网关会误判"还是同一进程"而不发 history */
+  const resumeId = resumable(sid) ? piSessions[sid].id : '';
+  const s = { sid, proc: null, buf: '', toolsKey: '', systemKey: '', thinking: '', model: initialModel || DEFAULT_MODEL, busy: false, timer: null, lastUsed: Date.now(), req: null, resumed: !!resumeId, /* gen 跨进程也必须单调递增(重启后不能回到 1),否则网关会误判"还是同一进程"而不发 history */
     gen: (prev?.gen ?? (Date.now() * 1000)) + 1, pending: new Map(), seq: 0 };
-  s.proc = spawnCli(s, initialModel); sessions.set(sid, s);
-  log('spawn', sid, 'sessions=' + (live.length + 1) + '/' + MAX);
-  emit({ type: 'session.spawn', session: sid, gen: s.gen, pid: s.proc.pid });
+  s.proc = spawnCli(s, initialModel, resumeId); sessions.set(sid, s); capturePiSession(s);
+  log('spawn', sid, resumeId ? 'resume=' + resumeId : 'new', 'sessions=' + (live.length + 1) + '/' + MAX);
+  emit({ type: 'session.spawn', session: sid, gen: s.gen, pid: s.proc.pid, resumed: s.resumed });
   return s;
 }
 function onEvent(s, ev) {
@@ -124,7 +146,7 @@ function close(sid) {
 }
 function listSessions() {
   return [...sessions.values()].map(s => ({ session: s.sid, gen: s.gen, pid: s.proc.pid, busy: s.busy,
-    idle_ms: Date.now() - s.lastUsed, tools: s.toolsKey ? JSON.parse(s.toolsKey).t.length : 0, thinking: s.thinking, model: s.model }));
+    idle_ms: Date.now() - s.lastUsed, tools: s.toolsKey ? JSON.parse(s.toolsKey).t.length : 0, thinking: s.thinking, model: s.model, resumed: !!s.resumed }));
 }
 function arm(s) { clearTimeout(s.timer); if (!IDLE) return; s.timer = setTimeout(() => { if (!s.busy) close(s.sid); }, IDLE); s.timer.unref?.(); }
 function write(s, obj) { s.proc.stdin.write(JSON.stringify(obj) + '\n'); }
@@ -160,7 +182,7 @@ async function handle(req, res) {
   let body = ''; for await (const c of req) body += c;
   let b = {}; try { b = JSON.parse(body || '{}'); } catch { return json(res, 400, { error: 'bad json' }); }
   /* ---- 会话资源化(对齐 OpenCode serve 的颗粒度) ---- */
-  if (p === '/session' && req.method === 'GET') return json(res, 200, { slots: MAX, sessions: listSessions() });
+  if (p === '/session' && req.method === 'GET') return json(res, 200, { slots: MAX, sessions: listSessions(), resumable: Object.keys(piSessions).filter(resumable) });
   if (p === '/session' && req.method === 'POST') {
     const sid = String(b.session || 's' + Date.now().toString(36));
     const s = ensure(sid, b.model ? String(b.model).trim() : '');
@@ -252,8 +274,9 @@ async function promptRoute(req, res, b) {
     write(s, { id: 'setup-' + sid, type: 'prompt', message: '/agentline-setup ' + JSON.stringify({ callback: b.callback || '', tools, system }) });
     s.toolsKey = tk; s.systemKey = system;
   }
-  /* gen 对不上(服务这边换过进程)=> 网关这次给的 history 才是完整上下文 */
-  const useHistory = Number(b.gen ?? -1) !== s.gen && typeof b.history === 'string' && b.history;
+  /* gen 对不上(服务这边换过进程)=> 网关这次给的 history 才是完整上下文;
+     但 s.resumed(用 --session 恢复了 pi 会话)时 pi 自己已有上下文,history 丢弃 */
+  const useHistory = !s.resumed && Number(b.gen ?? -1) !== s.gen && typeof b.history === 'string' && b.history;
   const images = Array.isArray(b.images) ? b.images : [];
   const fromMsgs = (() => { const ms = Array.isArray(b.messages) ? b.messages : []; const u = [...ms].reverse().find(m => m && m.role === 'user');
     if (!u) return ''; return Array.isArray(u.content) ? u.content.map(x => String(x && x.text || '')).join('\n') : String(u.content || '') })();

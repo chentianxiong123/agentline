@@ -58,13 +58,14 @@ async run(sid:string,rid:string){const fin=()=>this.finalRid(rid);
 const c=this.ctx.get(rid);if(!c){this.done.set(fin(),{content:'',error:{message:'rpc: lost request context',code:'freepi_error'}});return}
 /* 历史很大(最多20万字符):只有服务那边换过进程(gen 不匹配)才需要整段 history。
    先轻量 GET /session 拿服务的当前 gen;相等就不序列化/不传 history;探测失败按旧行为带全量 */
-let svcGen:number|undefined;try{const pr=await fetch(this.base()+'/session',{headers:this.headers(),signal:AbortSignal.timeout(800)});
-  if(pr.ok){const pj:any=await pr.json();const me=Array.isArray(pj?.sessions)?pj.sessions.find((x:any)=>x.session===sid):undefined;if(me&&me.gen!==undefined)svcGen=Number(me.gen)}}catch{}
+let svcGen:number|undefined,svcResumable=false;try{const pr=await fetch(this.base()+'/session',{headers:this.headers(),signal:AbortSignal.timeout(800)});
+  if(pr.ok){const pj:any=await pr.json();const me=Array.isArray(pj?.sessions)?pj.sessions.find((x:any)=>x.session===sid):undefined;if(me&&me.gen!==undefined)svcGen=Number(me.gen);if(me&&me.resumed)svcResumable=true;if(Array.isArray(pj?.resumable)&&pj.resumable.includes(sid))svcResumable=true}}catch{}
 const storedGen=this.gen.get(sid)??-1;
 if(svcGen!==undefined)this.gen.set(sid,svcGen);
 /* 只有服务没有这个会话(全新/进程被回收)或服务 gen 变了(会话重建)才发整段 history;
    网关重启后 storedGen=-1 但服务会话还在 -> 视为热会话复用,不重发 history */
-const needHistory=svcGen===undefined||(storedGen>=0&&svcGen!==storedGen);
+/* 服务会用 --session 恢复 pi 会话(pi 自己已有上下文)时不发 history 文本 */
+const needHistory=!svcResumable&&(svcGen===undefined||(storedGen>=0&&svcGen!==storedGen));
 const body:any={session:sid,id:rid,thinking:c.lvl,prompt:c.prompt,...(c.model?{model:c.model}:{}),gen:storedGen,tools:c.req.tools||[],system:this.systemOf(c.msgs),callback:this.cb(sid),images:c.req.images||[],stream:true};
 if(needHistory)body.history=this.historyOf(c.msgs);
 this.ctx.delete(rid);
