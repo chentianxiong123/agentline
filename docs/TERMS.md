@@ -18,7 +18,7 @@
 | 9401 | muse | VM 192.168.123.100 | 文件队列 + 接线员（`wait-req`/`agent-answer`） |
 | 8318 | freepi TUI 桥 | 华为 192.168.31.253 | tmux 里的 `free-pi-cli`（TUI 进程内插件 `agentline-bridge.js`） |
 | 9403 | deveco | 华为 192.168.31.253 | `deveco serve`（0.0.0.0 + Basic，插件在 serve 内） |
-| 9404 | freebuff | 华为 192.168.31.253 | 复用 `service.mjs` + Freebuff fork `--rpc`（实验） |
+| 9404 | freebuff | 华为 192.168.31.253 | `operators/freebuff-rpc/service.mjs` + Freebuff fork `--rpc`（实验，未接入网关） |
 
 ## 其它词
 - **Operator**：网关里的对接代码：`QueueOperator`（muse）/`BridgeOperator`（freepi TUI 桥）/`DevecoOperator`（deveco）。

@@ -50,25 +50,25 @@ AgentLine 是**有会话黏性的远端 agent 接线层**，不是无状态通�
 | `append` | 当前 body 前 `len` 条的 hash == `prefixHash` | 复用下游；取尾部第一条真实 user 作 prompt（hook 追加在真 user 后面的 custom 不会误取） | 只发尾部新增消息（含并行 tool 结果全部） |
 | `changed` | 前缀 hash 不一致（编辑/分支/回滚/压缩/长度骤变） | **绝不重建下游**；只发最新真实 user（跳过合成摘要） | 只发最新非合成输入，不换接线员、不发 FRESH |
 
-- 新下游/下游丢失（RPC 服务无 session/进程重建 `gen` 变化、deveco 404）→ 走重建 + 完整历史重放一次（唯一例外；失败代价不可避）。
-- RPC 网关重启后 `storedGen=-1` 但服务 session 仍在 → 视为热会话，不重发 history。
+- 新下游/下游丢失（CLI 会话文件不存在、deveco 404）→ 走重建 + 完整历史重放一次（唯一例外；失败代价不可避）。
+- 网关重启后 CLI 会话文件仍在（`~/.agentline-bridge.json` 有映射）→ 视为热会话，不重发 history。
 - 并发/重试：工具回环 pending 仍按 `call_id` 精确匹配；same sid 由现有 busy/abort 机制串行；checkpoint 只是增量/去重判断，不用于“保护下游状态”。
 
 ### 消息选择规则（`latestPrompt` / 尾部 tool）
 
-- 尾部连续 `role:"tool"` 消息全部取出（并行工具结果不能只取最后一条），由 RPC/Deveco 的 pending 回环 resolve 或 muse 队列转给 wait-req。
+- 尾部连续 `role:"tool"` 消息全部取出（并行工具结果不能只取最后一条），由 freepi TUI 桥 / Deveco 的 pending 回环 resolve 或 muse 队列转给 wait-req。
 - 合成 user 消息跳过（`isSyntheticUser`）：`The conversation history before this point was compacted...`、`The following is a summary of a branch...`。
 - 正常 append：用尾部**第一条非合成 user**（避免 `before_agent_start` 等 hook 追加在真 user 后面的 custom 消息被当成用户输入）。
 - changed/new：用整段 body 里**最后一条非合成 user**；没有则回退最后一条消息。
 - system/tools：本地线每轮带 `system`/`tools`，服务/Deveco 按小 hash 判重后重发 setup（只跟踪 system/tools，不跟踪消息历史）；新下游初始化时必带。
-- 图片：随最新 user 的 content 数组 inline（RPC `prompt.images` / deveco FilePart），不能只取文本。
+- 图片：随最新 user 的 content 数组 inline（deveco FilePart），不能只取文本。
 
 ## 3. 各线落地
 
 ### freepi / freebuff / deveco
 - 持久化/内存：`x-session-id → 下游会话` 映射
   - deveco：`deveco.bindings.json` + system 小哈希 `deveco.sent-sys.json`
-  - freepi/freebuff：服务侧 session/gen；RPC checkpoint 文件按线路名独立（`<line>.sessions.json`）
+  - freepi：网关 session → CLI 会话文件（`~/.agentline-bridge.json`）；checkpoint 文件按线路名独立（`<line>.sessions.json`）
 - 已有下游 + append/changed：只发最新真实 user（tool 走回环）；不因历史变化重建
 - 新下游/下游丢失：system + 完整历史初始化一次（**history 不包含当前最新 user，避免 history + prompt 重复**），prompt 最新 user
 - system/tools 变化：服务侧 setup 判重重发
@@ -110,13 +110,13 @@ AgentLine 是**有会话黏性的远端 agent 接线层**，不是无状态通�
 | CPU | 每轮 md5 全历史 | 每轮 md5 前缀+全量（毫秒级；可接受） |
 | 摘要请求拦截 | 双特征→空摘要 `compaction-intercept` | **保留不变** |
 | 压缩/编辑/分支 | hash compact/miss 特判、回落、修补 | changed：只发最新真实输入，不重建，用户负责 |
-| 下游丢失 | gen/404 重建 | 同左（保留，唯一全量历史初始化场景） |
+| 下游丢失 | 会话文件丢失/404 重建 | 同左（保留，唯一全量历史初始化场景） |
 | freepi 4 槽位 | miss/切模型可能新建踢槽位 | 只有 new sid/下游丢失才新建 |
 | 并发/工具 | 尾部连续 tool 消息 + pending | 同左（保留） |
 
 ## 7. 实现状态（2026-12-29 已迁移）
 - `gateway-ts/src/session.ts`：`SessionStore.checkpoint()` + `latestPrompt` / `isSyntheticUser` / `hashMsgs`；移除 chain[]/compact/miss/onCompact
-- `rpc-operator.ts`：checkpoint + 最新真实 user prompt；网关重启热会话不重发 history；线路名取 `ledger`（可选覆盖）或模型前缀，落盘 `<line>.sessions.json`
+- `operators.ts`（BridgeOperator）：checkpoint + 最新真实 user prompt；网关重启热会话不重发 history；线路名取 `ledger`（可选覆盖）或模型前缀，落盘 `<line>.sessions.json`
 - `operators.ts`（Deveco）：checkpoint + 最新 user prompt；新会话 history 排除最新 user 防重复；system 小哈希保留
 - `server.ts`：muse/upstream 走 checkpoint（new→全量+FRESH；append→tail；changed→最新输入）；`agentline_compact` 移除；不再重置 growth
 - `wait-req.ts`：FRESH 仅 new；移除 COMPACT；`OPERATOR_PROMPT.md` 同步

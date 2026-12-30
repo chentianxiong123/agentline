@@ -20,7 +20,7 @@
 ## 已对齐
 - 工具代理语义：注册宿主工具 → `execute` 回调网关 `/tool-call` → 网关推给 pi → pi 执行 → 结果回灌 → 同轮继续
 - system prompt 替换、技能/上下文禁用、session 绑定、错误码族 `*_error` + `resp-error`、真实用量
-- 图片 inline：RPC `prompt.images`、deveco `FilePart`；队列线走落盘+路径标记
+- 图片 inline：deveco `FilePart`；队列线走落盘+路径标记（freepi TUI 桥暂不支持）
 - 测试：`server` / `operators` / `adversarial` / `deveco` 全 mock，不花钱、不烧槽位
 
 ## 还没对齐

@@ -8,6 +8,6 @@
 | muse-queue | 文件队列 + 常驻 agent | 云端接线员,agent 不能 spawn 时用 |
 | freepi-bridge | TUI 进程内插件 | 华为机 tmux 里的 free-pi-cli，插件开 HTTP 8318 |
 | deveco-bridge | 插件 + 自定义 agent | deveco serve 9403(0.0.0.0+Basic),插件自带回调路由 |
-| freebuff-rpc | 复用 freepi service + Freebuff fork RPC | 华为 service:9404,CLI `/root/freebuff-fork/freebuff --rpc` |
+| freebuff-rpc | 独立 service + Freebuff fork RPC | 华为 service:9404,CLI `/root/freebuff-fork/freebuff --rpc`（未接入网关） |
 
 新增适配器:operators/<name>/ 放实现 + README,网关路由表登记 model 前缀。

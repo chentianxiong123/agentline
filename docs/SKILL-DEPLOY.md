@@ -14,7 +14,8 @@
 - 重启服务先确认旧进程端口释放；启动脚本必须 setsid nohup 后台化，否则 ssh 假阻塞
 - 摘要请求拦截在网关 9400 生效：双特征识别回空日志 `compaction-intercept`（永久保留）；会话同步用 checkpoint `{len,prefixHash}`（new/append/changed；changed 不重建下游）
 - 用量：freepi/deveco `real_usage:true` 真实 token；muse 走估算（platform+growth+rounds+抖动），见 docs/USAGE.md
-- 工具回调：freepi/freebuff 由网关 `/agentline-setup` 注入 callback；deveco 随消息 `[agentline-callback]` 标记由插件按 session 记住；不写死地址
-- 在线模型：`muse/muse-spark-1.3`、`deveco/DeepSeek-V4.1-Flash-1214`（大写）、freepi 只上 3 个免费无限模型（`freepi/particle`、`freepi/deepseek-v4.1-flash`、`freepi/glm-5.3-flash`，同 session 可按请求切模型；其余 free/premium 不暴露）；按 model 路由，不留别名；不同线之间切换开新 session
+- 工具回调：freepi TUI 桥由网关请求头 `x-agentline-callback`（`/tool-call?s=<session>`）传回调；deveco 随消息 `[agentline-callback]` 标记由插件按 session 记住；不写死地址
+- 在线模型：`muse/muse-spark-1.3`、`deveco/DeepSeek-V4.1-Flash-1214`（大写）、freepi 上**全部免费模型**（`free_unlimited` + `free`，8 个，见 `docs/MODEL-SWITCH.md`，`node scripts/freepi-models.mjs --deploy` 刷新；premium_only 不暴露；同 session 可按请求切模型）；按 model 路由，不留别名；不同线之间切换开新 session
 - 端口：3000 new-api / **9400 网关** / 9401 muse(VM) / 8318 freepi TUI 桥(华为) / 9403 deveco / 9404 freebuff(实验)
 - 账本命名统一 `<line>.<kind>.json`（`AGENTLINE_DATA_DIR=/opt/agentline-gateway`）：`<line>.sessions.json`（checkpoint）、`deveco.bindings.json`（sid→deveco 会话）、`deveco.sent-sys.json`、`muse.growth*.json`（HOME）、`muse.tools.json`（VM HOME）；不要再用 `seen.json`/`.rpc`/`.deveco` 这类旧名
+- freepi TUI 桥：华为机 tmux `freepi` 里的 `free-pi-cli` + `~/.pi/extensions/agentline-bridge.js`；会话映射 `~/.agentline-bridge.json`；**CLI 补丁**：`noServingRecovery: false`（否则模型 502 时弹交互确认框卡死，`npm i -g free-pi-cli` 升级要重打）；详见 `operators/freepi-bridge/README.md`

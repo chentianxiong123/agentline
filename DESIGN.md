@@ -12,7 +12,7 @@ pi ──OpenAI 协议──▶ new-api ──▶ 网关进程(meilan:9400)
                                    └─ 路由（model → 线）
                                         ├─ freepi  ──HTTP──▶ TUI 桥(华为:8318, free-pi-cli TUI 进程内插件)
                                         ├─ deveco  ──HTTP─────▶ 插件服务进程(华为:9403, deveco serve)
-                                        ├─ freebuff ──HTTP/SSE─▶ 插件服务进程(华为:9404, fork --rpc)
+                                        ├─ freebuff ──(未接入)── 华为:9404 freebuff-rpc 服务
                                         └─ muse    ──HTTP─────▶ 插件服务进程(VM:9401, 队列+接线员)
 ```
 

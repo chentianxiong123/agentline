@@ -7,7 +7,7 @@ pi -> new-api(渠道24) -> 网关进程(唯一,meilan:9400) -> 各线插件服�
   - muse 线：VM 192.168.123.100:9401（文件队列 + 接线员）
   - freepi 线：华为 192.168.31.253:8318（TUI 桥：tmux 里的 free-pi-cli，插件 `agentline-bridge.js` 在进程内代理客户端工具）
   - deveco 线：华为:9403（`deveco serve`，0.0.0.0 + Basic 认证，插件在 serve 内）
-  - freebuff 线(实验)：华为:9404（复用 `service.mjs` + Freebuff fork `--rpc`，`/agentline-setup` 工具回环；待登录/路由启用）
+  - freebuff 线(实验)：华为:9404（`operators/freebuff-rpc/service.mjs` + Freebuff fork `--rpc`；未接入网关，待登录/路由）
 - 网关里的**对接代码**（Operator：submit/poll/toolCall）负责把请求翻成各线格式。
 - 统一：增量、会话绑定、工具回调协议；用量 freepi/deveco 真实 token、muse 估算。
 

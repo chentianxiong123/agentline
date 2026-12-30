@@ -4,7 +4,9 @@ Freebuff 官方 CLI/Apache-2.0 的 fork（`chentianxiong123/freebuff` 分支 `fo
 headless RPC 模式：跳过 OpenTUI，直接驱动 `@codebuff/sdk`，支持 `/agentline-setup` 工具回环。
 
 ```
-pi → new-api → meilan 9400 网关进程(RpcOperator) ──HTTP/SSE──▶ 华为机 :9404 服务 ──JSON行──▶ freebuff-fork --rpc
+pi → new-api → meilan 9400 网关进程 ──HTTP/SSE──▶ 华为机 :9404 服务 ──JSON行──▶ freebuff-fork --rpc
+
+> 注意：网关侧 RpcOperator 已随 freepi RPC 退役删除，freebuff 线**目前未接入网关**（待登录后另做对接）。
 ```
 
 ## 代码
@@ -13,7 +15,7 @@ pi → new-api → meilan 9400 网关进程(RpcOperator) ──HTTP/SSE──▶
   - `freebuff -p "prompt"` / `FREEBUFF_PRINT`
   - `/agentline-setup {callback,tools,system}`：替换根 agent system prompt + 只保留客户端工具；工具调用 POST 网关 `/tool-call?s=<sid>`
   - 不配置 setup 时可用 `FREEBUFF_SYSTEM_PROMPT` / `FREEBUFF_INSTRUCTIONS_PROMPT` / `FREEBUFF_DISABLE_TOOLS` 改根 agent
-- 服务本体复用 `../freepi-rpc/service.mjs`（`AGENTLINE_RPC_CONFIG` 指向本目录 `service.config.json`）
+- 服务本体：本目录 `service.mjs`（原 `../freepi-rpc/service.mjs` 已删除）
 - 配置：`service.config.json`（port 9404 / cli / cli_args / env / token）
 
 ## 华为机部署状态：已部署二进制+服务 9404，待登录
