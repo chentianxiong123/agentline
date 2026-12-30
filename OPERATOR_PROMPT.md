@@ -94,3 +94,12 @@ node ~/workspace/agentline/src/agent-answer.ts toolcall <id> <name> <json参数>
 - 不同 session 各守各的 `--session`
 - 代码先在 ryzen `/mnt/shared/agentline` 改、测试绿，再同步部署 VM/meilan
 - JSON 一切明文，禁止 base64；改文件优先用 edit 工具；改完自己验一遍
+
+## 12. 文件命名与 wait-req 归属（2026-12-30）
+- 网关/VM 数据文件统一 `<line>.<kind>.json`：
+  - meilan 网关 `AGENTLINE_DATA_DIR=/opt/agentline-gateway`：`muse.sessions.json`、`freepi.sessions.json`、`deveco.sessions.json`（会话 checkpoint）、`deveco.bindings.json`、`deveco.sent-sys.json`
+  - VM `HOME=/home/hatch/workspace/agentline`：`muse.growth.json`、`muse.growth-estimate.json`、`muse.tools.json`
+  - 旧名（`seen.json` / `seen.json.rpc` / `seen.json.deveco` / `operator_growth.json*` / `tools.seen.json`）已废弃，别再引用
+- `wait-req` 是**你自己的阻塞任务**，不是服务：**不要 kill 它，也不要 `setsid nohup` 另起一个**
+  - 只有你自己挂的 wait 退出，运行时才会唤醒你；别人另起的 wait 会把请求 claim 走、打印到日志、退出，请求没人答、你也收不到唤醒
+  - VM 上只有 `src/server.ts`(9401) 归 supervisor/recover 管；重启它**不要动 wait-req**（它下次重挂自然用新代码）
