@@ -23,7 +23,7 @@ textPartial=new Map<string,string>();reasoning=new Map<string,string>();ctx=new 
 constructor(cfg:RpcRoute){this.cfg=cfg;this.sessions=new SessionStore(cfg.ledger||((cfg.models||[])[0]||'').split('/')[0]||'rpc');this.profile={platform_tokens:cfg.platform_tokens??12000,growth:true,mode:cfg.real_usage?'real':(cfg.usage_mode||'fake')}}
 partial(rid:string){return this.textPartial.get(rid)||''}
 partialReasoning(rid:string){return this.reasoning.get(rid)||''}
-finalRid(rid:string){return this.alias.get(rid)||rid}
+finalRid(rid:string){let cur=rid;const seen=new Set<string>([cur]);while(this.alias.has(cur)){const nx=this.alias.get(cur)!;if(seen.has(nx))break;seen.add(nx);cur=nx}return cur}
 ownsSession(sid:string){return this.curRid.has(sid)}
 /* callback 带 ?s=<网关session>:插件回调 /tool-call 时靠它路由回本 session */
 cb(sid:string){const c=this.cfg.callback||'';return c?c+(c.includes('?')?'&':'?')+'s='+encodeURIComponent(sid):''}
@@ -91,7 +91,7 @@ this.pending.set(tc.id,{resolve:(s:string)=>{clearTimeout(t);resolve(s)},sid:key
 setExpected(n:number){this.expected=n}
 poll(rid:string){const sid=this.ridSid.get(this.finalRid(rid))||this.ridSid.get(rid)||'';const bucket=this.batches.get(sid);if(bucket&&bucket.batch.length){const b=bucket.batch.splice(0);this.expected=0;if(!bucket.batch.length)this.batches.delete(sid);return{content:'',tool_calls:b}}
 const fin=this.finalRid(rid);const v=this.done.get(fin)||this.done.get(rid);if(v){this.done.delete(fin);this.done.delete(rid);this.drop(rid);return v}return null}
-drop(rid:string){const fin=this.finalRid(rid);for(const k of [rid,fin]){this.textPartial.delete(k);this.reasoning.delete(k);this.ridSid.delete(k);this.ctx.delete(k)}for(const[k,v]of[...this.alias])if(k===rid||k===fin||v===rid||v===fin)this.alias.delete(k)}
+drop(rid:string){const chain:string[]=[rid];let cur=rid;const seen=new Set<string>([cur]);while(this.alias.has(cur)){const nx=this.alias.get(cur)!;if(seen.has(nx))break;seen.add(nx);chain.push(nx);cur=nx}for(const k of chain){this.textPartial.delete(k);this.reasoning.delete(k);this.ridSid.delete(k);this.ctx.delete(k)}for(const[k,v]of[...this.alias])if(chain.includes(k)||chain.includes(v))this.alias.delete(k)}
 abort(rid:string){const sid=[...this.curRid].find(([,r])=>r===rid||this.finalRid(r)===rid)?.[0];if(sid)this.batches.delete(sid);
 if(sid)fetch(this.base()+'/session/'+encodeURIComponent(sid)+'/abort',{method:'POST',headers:this.headers()}).catch(()=>{})}
 /* 收摊:让服务释放该 session 的 CLI 槽位 */
