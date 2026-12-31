@@ -4,7 +4,10 @@
   "type": "module",
   "private": true,
   "scripts": {
-    "start": "node src/server.ts",
+    "start": "bun src/server.ts",
+    "start:bun": "bun src/server.ts",
+    "start:node": "node src/server.ts",
+    "start:gw": "sh ./start-gw.sh",
     "build": "tsc -p tsconfig.json",
     "test": "node --test --test-concurrency=1 test/*.test.ts"
   }

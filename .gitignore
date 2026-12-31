@@ -1,2 +1,5 @@
 agentline.jsonl
 queue/
+*.sessions.json
+deveco.bindings.json
+deveco.sent-sys.json
