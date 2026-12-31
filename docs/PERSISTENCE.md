@@ -15,7 +15,7 @@
 
 ## 华为机
 - TUI 桥：`~/.pi/extensions/agentline-bridge.js`（插件）、`~/.agentline-bridge.json`（网关 session → CLI 会话文件映射）、tmux 会话 `freepi` 里的 `free-pi-cli`、CLI 会话文件 `~/.free-pi/agent/sessions/--root--/*.jsonl`
-- 巡检：`/root/agentline-rpc/supervisor.sh`（deveco 9403 / freebuff 9404）
+- 启动/巡检：`/root/agentline-rpc/start-freepi-tui.sh`（起 tmux `freepi`，带 `FREEPI_NO_AUTO_UPDATE=1`）、`supervisor.sh`（deveco 9403 / freebuff 9404）
 - `/root/agentline-freebuff`（freebuff 9404 服务）、`/root/freebuff-fork`（fork 二进制）
 - deveco serve 9403、插件 `~/.config/deveco/plugins/agentline.js`、系统提示词 `/root/agentline-system.txt`
 - 数据库：无；配置都在文件；无 systemd（setsid+supervisor/手动）

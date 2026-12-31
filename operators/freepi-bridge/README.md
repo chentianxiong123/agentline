@@ -68,7 +68,19 @@ free-pi-cli 有个服务端实验开关 `no_serving_recovery`（treatment 组）
 noServingRecovery: false /* patched: 模型没健康路由时不要弹交互确认框,错误直接透传给客户端 */
 ```
 
-**`npm i -g free-pi-cli` 升级会覆盖这个补丁，升级后要重打。**
+**升级会覆盖这个补丁，升级后要重打。**
+
+### CLI 自更新会偷偷覆盖补丁 → 必须关掉
+
+free-pi-cli 启动时会自更新：`npm install -g free-pi-cli@<latest>`（除非 `FREEPI_NO_AUTO_UPDATE` 已设置，
+或 settings.json 里 `autoUpdate: false`）。它装完会**直接覆盖 `dist/`，把补丁冲掉**。
+
+- **生产启动必须带 `FREEPI_NO_AUTO_UPDATE=1`**（见 `/root/agentline-rpc/start-freepi-tui.sh`）
+- 2026-12-31 实测：华为机 npm 12 拒绝按 URL 取包（`EALLOWREMOTE: Fetching packages of type "remote" have been disabled`，
+  拒的是 `@anthropic-ai/sdk@https://registry.npmmirror.com/...tgz`）→ 自更新**失败** → 版本仍是 0.6.46 → 补丁**碰巧**还在。
+  不能指望这种运气：下次升级成功就会把补丁冲掉。
+- 手动升级流程：`npm i -g free-pi-cli@<版本>` → `grep -n "noServingRecovery" .../dist/chunk-xtzem20b.js`
+  确认没有 `false` 补丁 → 重打上面那一行 → 重启 tmux `freepi`
 
 ## 环境变量
 
