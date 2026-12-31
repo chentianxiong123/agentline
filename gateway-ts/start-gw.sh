@@ -1,18 +1,20 @@
-#!/bin/bash
-# AgentLine 网关(唯一入口,9400):本地 operator(freepi 8318 / deveco 9403) + 按 model 转发 muse
-# 同一份 TS 代码,两种部署运行时都支持(无两套实现):
-#   ./start-gw.sh        # 默认 bun(省内存)
-#   ./start-gw.sh node   # node >=22
-# 进程名统一为 agentline-gateway(ps/pgrep/htop 可见),便于多 bun 服务时排查。
-# 以下为 meilan 生产默认值,可在调用环境里覆盖。
+#!/bin/sh
+# AgentLine 网关启动器(发行用,可移植):
+#   运行时:./start-gw.sh [bun|node],不带参数时自动(bun 优先,没有 bun 用 node)
+#   站点参数:同目录 env.sh(可选,里面 export AGENTLINE_*),脚本本身不含任何站点常量
+# 进程名:有 bash 时用 exec -a 起名为 agentline-gateway(只改 argv[0],不增加进程)
+set -e
 cd "$(dirname "$0")" || exit 1
-export AGENTLINE_TOKEN="${AGENTLINE_TOKEN:-123456}"
-export AGENTLINE_PORT="${AGENTLINE_PORT:-9400}"
-export AGENTLINE_DATA_DIR="${AGENTLINE_DATA_DIR:-$(pwd)}"
-export AGENTLINE_ROUTES="${AGENTLINE_ROUTES:-muse/muse-spark-1.3=http://192.168.123.100:9401}"
-NAME=agentline-gateway
-case "${1:-bun}" in
-  bun)  exec -a "$NAME" bun src/server.ts ;;
-  node) exec -a "$NAME" node src/server.ts ;;
+if [ -f ./env.sh ]; then . ./env.sh; fi
+case "${1:-auto}" in
+  bun) RT=bun ;;
+  node) RT=node ;;
+  auto) if command -v bun >/dev/null 2>&1; then RT=bun; else RT=node; fi ;;
   *) echo "usage: $0 [bun|node]" >&2; exit 1 ;;
 esac
+NAME=agentline-gateway
+if command -v bash >/dev/null 2>&1; then
+  exec bash -c 'exec -a "$0" "$@"' "$NAME" "$RT" src/server.ts
+else
+  exec "$RT" src/server.ts
+fi
