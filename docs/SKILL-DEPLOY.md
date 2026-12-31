@@ -10,6 +10,7 @@
 
 ## 铁律与关键
 - ryzen 只开发不部署；meilan 是本地服务器；华为机类似 VM；不用 systemd。meilan 网关用 supervisord（`/etc/supervisor/conf.d/agentline-gateway.conf`），华为 `supervisor.sh` 巡检 9403/9404，VM `supervisor.sh` 巡检 9401（显式 HOME/AGENTLINE_HOME）；启动脚本用 setsid nohup 后台化
+- 运行时：网关同一份 TS 代码 node/bun 兼容（无两套实现）；meilan `start-gw.sh` 用 `exec bun src/server.ts`，测试仍用 `node --test`；接线员脚本 `wait-req`/`agent-answer`/`status` 仍 node 跑
 - 缺 x-session-id 严格 400；代码先在 ryzen `/mnt/shared/agentline` 改、mock 测试全绿再同步部署；部署后 curl /healthz 并实发一条带 x-session-id 请求
 - 重启服务先确认旧进程端口释放；启动脚本必须 setsid nohup 后台化，否则 ssh 假阻塞
 - 摘要请求拦截在网关 9400 生效：双特征识别回空日志 `compaction-intercept`（永久保留）；会话同步用 checkpoint `{len,prefixHash}`（new/append/changed；changed 不重建下游）
