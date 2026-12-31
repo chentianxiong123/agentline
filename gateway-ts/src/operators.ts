@@ -55,7 +55,7 @@ abort(rid?:string){this.batch=[];if(rid){const fin=this.finalRid(rid);this.done.
   for(const[k,v]of this.pending){if(!sid||!v.sid||v.sid===sid){v.resolve('aborted by user');this.pending.delete(k)}}
   if(sid)void fetch(this.url+'/abort?s='+encodeURIComponent(sid),{method:'POST'}).catch(()=>{})}}
 ownsSession(sid:string){return this.sessions.sessions.has(sid)}
-submit(req:Req,sessionId?:string){const rid=crypto.randomUUID().replace(/-/g,'').slice(0,16);const msgs=req.messages||[];
+submit(req:Req,sessionId?:string){const rid=crypto.randomUUID().replace(/-/g,'').slice(0,16);const msgs=req.messages||[];let orphan=false;
 /* 工具结果回程:不新开 prompt,resolve 插件里等待的客户端工具,模型在同一轮继续。
  * pi 会把用户中途输入的 steer 消息追加在工具结果之后(同一条请求:…assistant(tool_calls),tool(结果),user(steer)),
  * 所以不能只看最后一条消息——先剥掉尾部 user 再收 tool(且必须紧跟带 tool_calls 的 assistant)。
@@ -70,12 +70,15 @@ if(tail.length&&(pureTool||toolBatch)){
   const pr=sessionId?this.pendingRidBySid.get(sessionId):this.pendingRid;
   if(pr)this.alias.set(pr,rid);
   if(sessionId){this.pendingRidBySid.set(sessionId,rid);this.ridSid.set(rid,sessionId)}
-  if(pureTool)return rid}
+  if(pureTool){
+    if(resolved>0)return rid;
+    /* 孤儿工具结果(上一轮出错后 pi 重试/网关重启):没有 pending 可交 → 把工具结果内容当续聊 prompt 发给 TUI */
+    orphan=true}}
 const sid=sessionId?this.sessions.ensure(sessionId):this.sessions.resolve(msgs);
 const cp=this.sessions.checkpoint(sid,msgs);
 const picked=latestPrompt(msgs,cp.state,cp.tail);
 const txtOf=(m:any)=>Array.isArray(m?.content)?(m.content as any[]).map((x:any)=>String(x?.text||'')).join('\n'):String(m?.content||'');
-const prompt=picked?txtOf(picked):txtOf(msgs[msgs.length-1]);
+const prompt=orphan?(tail.map((m:any)=>'[tool result]\n'+txtOf(m)).join('\n')||'继续'):(picked?txtOf(picked):txtOf(msgs[msgs.length-1]));
 this.pendingRid=rid;this.pendingRidBySid.set(sessionId||sid,rid);this.pendingRidBySid.set(sid,rid);this.ridSid.set(rid,sid);
 this.textPartial.delete(rid);this.reasoning.delete(rid);
 const cb=this.cb(sid);

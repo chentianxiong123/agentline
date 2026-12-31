@@ -38,6 +38,16 @@ const batch=op.poll('x') as any;const id=batch.tool_calls[0].id;
 op.submit({messages:[{role:'user',content:'q1'},{role:'assistant',content:'',tool_calls:[{id,type:'function',function:{name:'bash',arguments:'{}'}}]},{role:'tool',tool_call_id:id,content:'OUT'},{role:'user',content:'steer'}]} as any,'s1');
 assert.equal(await p,'OUT');
 srv.closeAllConnections();srv.close()});
+test('严酷:孤儿工具结果(没有 pending 可交)不挂死,把工具结果当续聊 prompt 发给 TUI',async()=>{
+let got:any=null;
+const srv=http.createServer(async(req,res)=>{let b='';for await(const c of req)b+=c;got=JSON.parse(b);res.end(JSON.stringify({text:'ok',session:'F',new:false}))});
+await new Promise<void>(r=>srv.listen(0,'127.0.0.1',r));
+const op:any=new BridgeOperator('http://127.0.0.1:'+(srv.address() as any).port);
+const rid=op.submit({messages:[{role:'user',content:'q'},{role:'assistant',content:'',tool_calls:[{id:'call_x',type:'function',function:{name:'bash',arguments:'{}'}}]},{role:'tool',tool_call_id:'call_x',content:'OUTPUT'}]} as any,'s1');
+await sleep(150);
+assert.match(String(got?.prompt||''),/OUTPUT/,'孤儿工具结果应作为续聊 prompt 发给 TUI');
+assert.equal(op.poll(rid)?.content,'ok');
+srv.closeAllConnections();srv.close()});
 test('严酷:空消息不崩',async()=>{const m=await mockDeveco();const op=new DevecoOperator(m.url);
 const rid=op.submit({messages:[]},'empty');await sleep(300);assert.equal(op.poll(rid)?.content,'done');m.close()});
 test('严酷:超长prompt透传',async()=>{const m=await mockDeveco();const op=new DevecoOperator(m.url);
