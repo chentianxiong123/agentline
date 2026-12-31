@@ -3,3 +3,6 @@ queue/
 *.sessions.json
 deveco.bindings.json
 deveco.sent-sys.json
+gateway-ts/env.sh
+gateway-ts/env.cmd
+gateway-ts/env.ps1
