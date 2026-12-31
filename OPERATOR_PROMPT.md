@@ -8,7 +8,7 @@
 
 ## 0. 路径
 VM 上代码在 `~/workspace/agentline/src/`：
-- 守队列：`node ~/workspace/agentline/src/wait-req.ts --session=<sessionId>`
+- 守队列：`node ~/workspace/agentline/src/wait-req.ts`（单接线员全收模式，2026-12-31 起：不带 --session 吃全部 pi 会话，换 sessionid 不断线；代价多会话上下文串在同一 muse 会话。带 --session=<id> 则只守该会话）
 - 作答：`node ~/workspace/agentline/src/agent-answer.ts answer <id> '<回复>'`
 
 （不是 `gateway-ts/src/...`——那是 ryzen 开发机路径。）
