@@ -56,16 +56,21 @@ abort(rid?:string){this.batch=[];if(rid){const fin=this.finalRid(rid);this.done.
   if(sid)void fetch(this.url+'/abort?s='+encodeURIComponent(sid),{method:'POST'}).catch(()=>{})}}
 ownsSession(sid:string){return this.sessions.sessions.has(sid)}
 submit(req:Req,sessionId?:string){const rid=crypto.randomUUID().replace(/-/g,'').slice(0,16);const msgs=req.messages||[];
-/* 工具结果回程:不新开 prompt,resolve 插件里等待的客户端工具,模型在同一轮继续 */
-if(msgs.length&&msgs[msgs.length-1].role==='tool'){
-  const tail:any[]=[];for(let i=msgs.length-1;i>=0&&msgs[i].role==='tool';i--)tail.unshift(msgs[i]);
+/* 工具结果回程:不新开 prompt,resolve 插件里等待的客户端工具,模型在同一轮继续。
+ * pi 会把用户中途输入的 steer 消息追加在工具结果之后(同一条请求:…assistant(tool_calls),tool(结果),user(steer)),
+ * 所以不能只看最后一条消息——先剥掉尾部 user 再收 tool(且必须紧跟带 tool_calls 的 assistant)。
+ * 纯工具回程直接 return;带 steer 的继续走下面 prompt 路径(用户消息交给 TUI 排队)。 */
+const pureTool=msgs.length>0&&msgs[msgs.length-1].role==='tool';
+let ti=msgs.length-1;while(ti>=0&&msgs[ti].role==='user')ti--;
+const tail:any[]=[];while(ti>=0&&msgs[ti].role==='tool'){tail.unshift(msgs[ti]);ti--}
+const toolBatch=tail.length>0&&ti>=0&&msgs[ti].role==='assistant'&&Array.isArray((msgs[ti] as any).tool_calls)&&(msgs[ti] as any).tool_calls.length>0;
+if(tail.length&&(pureTool||toolBatch)){
   let resolved=0;
   for(const m of tail){const id=(m as any).tool_call_id;const slot=id&&this.pending.get(id);if(slot){slot.resolve(String(m.content||''));this.pending.delete(id);resolved++}else{for(const[k,v]of this.pending){if(!v.sid||!sessionId||v.sid===sessionId){v.resolve(String(m.content||''));this.pending.delete(k);resolved++;break}}}}
   const pr=sessionId?this.pendingRidBySid.get(sessionId):this.pendingRid;
   if(pr)this.alias.set(pr,rid);
-  if(sessionId)this.pendingRidBySid.set(sessionId,rid);
-  if(sessionId)this.ridSid.set(rid,sessionId);
-  return rid}
+  if(sessionId){this.pendingRidBySid.set(sessionId,rid);this.ridSid.set(rid,sessionId)}
+  if(pureTool)return rid}
 const sid=sessionId?this.sessions.ensure(sessionId):this.sessions.resolve(msgs);
 const cp=this.sessions.checkpoint(sid,msgs);
 const picked=latestPrompt(msgs,cp.state,cp.tail);

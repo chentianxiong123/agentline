@@ -74,7 +74,12 @@ function pump() {
         if (m) await S.pi.setModel(m); else log('model not found', want);
       }
       if (job.thinking) { try { S.pi.setThinkingLevel(String(job.thinking)) } catch {} }
-      S.pi.sendUserMessage(job.prompt, { streamingBehavior: 'followUp' });
+      /* sendUserMessage 的选项名是 deliverAs(pi 内部映射成 streamingBehavior);传错名字会在 agent 还在流式时抛错 */
+      Promise.resolve(S.pi.sendUserMessage(job.prompt, { deliverAs: 'followUp' })).catch(e => {
+        p.error = String(e?.message || e); log('pump send err', p.error);
+        if (S.pending === p) { S.pending = null; S.busy = false; }
+        p.resolve(p); pump();
+      });
     } catch (e) { p.error = String(e?.message || e); log('pump err', p.error); S.pending = null; S.busy = false; p.resolve(p); pump(); }
   })();
 }
@@ -125,7 +130,10 @@ export default function (pi) {
     const p = S.pending;
     if (!p) { log('agent_end no pending', String(a?.stopReason || ''), String(a?.errorMessage || '').slice(0, 120)); S.busy = false; pump(); return }
     if (a?.errorMessage && !p.text) p.error = String(a.errorMessage);
-    else if (!p.text && !p.thinking) return;      /* 空轮:等下一轮 */
+    else if (!p.text && !p.thinking) {
+      if (a?.stopReason === 'aborted') { p.error = 'aborted by user'; p.finish = 'aborted'; }  /* 被中止:释放,别让 busy 卡死 */
+      else return;      /* 空轮:等下一轮 */
+    }
     p.finish = String(a?.stopReason || '');
     S.pending = null; S.busy = false;
     p.resolve(p); pump();

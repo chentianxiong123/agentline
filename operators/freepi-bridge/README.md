@@ -87,6 +87,15 @@ noServingRecovery: false /* patched: 模型没健康路由时不要弹交互确�
 - 插件里 `S.pending` 为空（轮次错位）时**绝不**回退到无 `?s=` 的环境变量 `AGENTLINE_CALLBACK`——那会打到网关 `404 no operator with toolCall`；改为返回错误文本给模型收尾并记日志 `toolcall no pending`
 - 网关侧 `BridgeOperator.toolCall` **没有兜底超时**；只有客户端 abort 时由 `abort()` 把所有挂起的工具回调 resolve 成 `aborted by user`
 
+## 两个坑(已修)
+
+1. **工具结果后面跟着用户 steer 消息**:pi 会把用户中途输入的消息追加在同一条请求里
+   (`…assistant(tool_calls), tool(结果), user(steer)`)。网关 `submit()` 只认"最后一条是 tool" →
+   挂起的工具回调永远不释放 → TUI 那轮卡死。现在先剥掉尾部 user 再收 tool(且必须紧跟带 tool_calls 的 assistant)，
+   纯工具回程直接返回，带 steer 的继续走 prompt 路径。
+2. **`sendUserMessage` 的选项名是 `deliverAs`**:pi 内部把它映射成 `streamingBehavior`;传 `streamingBehavior`
+   会在 agent 还在流式时抛 "Agent is already processing..."，任务永远不 resolve → 插件 `S.busy` 卡死。
+
 ## 已知限制
 
 - 一个 TUI 进程 = 一个 CLI 会话上下文；不同网关 session 靠切会话文件隔离（切一次要重建 ExtensionRunner）

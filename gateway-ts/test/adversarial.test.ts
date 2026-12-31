@@ -28,6 +28,16 @@ const batch=op.poll('x') as any;const ids=batch.tool_calls.map((t:any)=>t.id);
 op.submit({messages:ids.slice().reverse().map((id:string,i:number)=>({role:'tool',tool_call_id:id,content:'r'+(3-i)}))} as any);
 assert.deepEqual(await Promise.all(ps),['r1','r2','r3']);
 srv.closeAllConnections();srv.close()});
+test('严酷:工具结果后面跟着用户 steer 消息,挂起的工具回调仍被释放',async()=>{
+const srv=http.createServer((req,res)=>{res.end(JSON.stringify({text:'ok',session:'F',new:false}))});
+await new Promise<void>(r=>srv.listen(0,'127.0.0.1',r));
+const op:any=new BridgeOperator('http://127.0.0.1:'+(srv.address() as any).port);
+const p=op.toolCall('bash',{command:'ls'});
+const batch=op.poll('x') as any;const id=batch.tool_calls[0].id;
+/* pi 会把用户中途输入的 steer 消息追加在工具结果之后(同一条请求) */
+op.submit({messages:[{role:'user',content:'q1'},{role:'assistant',content:'',tool_calls:[{id,type:'function',function:{name:'bash',arguments:'{}'}}]},{role:'tool',tool_call_id:id,content:'OUT'},{role:'user',content:'steer'}]} as any,'s1');
+assert.equal(await p,'OUT');
+srv.closeAllConnections();srv.close()});
 test('严酷:空消息不崩',async()=>{const m=await mockDeveco();const op=new DevecoOperator(m.url);
 const rid=op.submit({messages:[]},'empty');await sleep(300);assert.equal(op.poll(rid)?.content,'done');m.close()});
 test('严酷:超长prompt透传',async()=>{const m=await mockDeveco();const op=new DevecoOperator(m.url);
